@@ -1,0 +1,203 @@
+/* Global tokens. Components use these variables in their own scoped
+   <style> blocks; this is the only global stylesheet. Light and dark follow
+   the system setting via prefers-color-scheme. */
+
+:root {
+  color-scheme: light dark;
+  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'SF Pro Text', Roboto, sans-serif;
+  --mono: 'Cascadia Mono', 'SF Mono', Consolas, ui-monospace, monospace;
+  --fs: 13px;
+  --fs-small: 11.5px;
+  --row-h: 26px;
+  --radius: 6px;
+
+  --bg: #f6f7f9;
+  --bg-elev: #ffffff;
+  --bg-sunken: #eceef2;
+  --fg: #1b1f27;
+  --fg-muted: #5a6272;
+  --fg-faint: #8b93a3;
+  --border: #dde1e8;
+  --border-strong: #c6ccd6;
+  --accent: #2f6fde;
+  --accent-soft: #dde8fb;
+  --accent-fg: #ffffff;
+  --danger: #c4352b;
+  --danger-soft: #fbe3e1;
+  --warn: #9a6200;
+  --ok: #1f7a45;
+  --row-hover: #eef1f6;
+  --row-selected: #dbe6fa;
+  --focus: #2f6fde;
+  --bar: #9db8ea;
+
+  /* Treemap: one hue per top-level child, light tints for depth. */
+  --tm-0: #6f9be8;
+  --tm-1: #e6a35a;
+  --tm-2: #66b98d;
+  --tm-3: #d77a8f;
+  --tm-4: #9a86d9;
+  --tm-5: #5fb3c4;
+  --tm-6: #c9b34f;
+  --tm-7: #b3866a;
+  --tm-other: #b8bec9;
+  --tm-stroke: rgba(255, 255, 255, 0.85);
+  --tm-label: #10131a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16181d;
+    --bg-elev: #1e2128;
+    --bg-sunken: #121418;
+    --fg: #e6e8ed;
+    --fg-muted: #a3aab8;
+    --fg-faint: #6f7685;
+    --border: #2c3039;
+    --border-strong: #3b404b;
+    --accent: #5b8ff0;
+    --accent-soft: #233456;
+    --accent-fg: #ffffff;
+    --danger: #ef6b60;
+    --danger-soft: #45201d;
+    --warn: #e0a640;
+    --ok: #4cc07a;
+    --row-hover: #252932;
+    --row-selected: #263a5e;
+    --focus: #5b8ff0;
+    --bar: #3d5d99;
+
+    --tm-0: #3e64ad;
+    --tm-1: #a8692b;
+    --tm-2: #2f7f57;
+    --tm-3: #9c4459;
+    --tm-4: #6550a3;
+    --tm-5: #2c7888;
+    --tm-6: #8a7726;
+    --tm-7: #7c5641;
+    --tm-other: #4a4f5a;
+    --tm-stroke: rgba(10, 12, 16, 0.9);
+    --tm-label: #f2f4f8;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font);
+  font-size: var(--fs);
+  color: var(--fg);
+  background: var(--bg);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  /* Digits keep their width while numbers stream in: no jitter. */
+  font-variant-numeric: tabular-nums;
+}
+
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Small shared building blocks (used across components). */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) {
+  background: var(--row-hover);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+.btn.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  background: var(--accent);
+}
+.btn.danger {
+  color: var(--danger);
+}
+.btn.danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+.btn.small {
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--fs-small);
+}
+
+.muted {
+  color: var(--fg-muted);
+}
+.faint {
+  color: var(--fg-faint);
+}
+.num {
+  text-align: right;
+  white-space: nowrap;
+}
+.badge {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  line-height: 16px;
+  background: var(--bg-sunken);
+  color: var(--fg-muted);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.badge.warn {
+  color: var(--warn);
+}
+.badge.accent {
+  color: var(--accent);
+  border-color: var(--accent-soft);
+  background: var(--accent-soft);
+}

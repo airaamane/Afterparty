@@ -1,0 +1,30 @@
+// The only bridge between the sandboxed renderer and Electron. It exposes a
+// small, typed API (no raw ipcRenderer) on window.disklens.
+
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { IPC, type DiskLensApi } from '@shared/ipc'
+import type { AppsState, ScanEvent } from '@shared/types'
+
+function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
+  const listener = (_e: IpcRendererEvent, payload: T) => cb(payload)
+  ipcRenderer.on(channel, listener)
+  return () => ipcRenderer.removeListener(channel, listener)
+}
+
+const api: DiskLensApi = {
+  getState: () => ipcRenderer.invoke(IPC.getState),
+  listDrives: () => ipcRenderer.invoke(IPC.listDrives),
+  pickFolder: () => ipcRenderer.invoke(IPC.pickFolder),
+  startScan: (path) => ipcRenderer.invoke(IPC.startScan, path),
+  rescan: (path) => ipcRenderer.invoke(IPC.rescan, path),
+  cancelScan: () => ipcRenderer.invoke(IPC.cancelScan),
+  reveal: (path) => ipcRenderer.invoke(IPC.reveal, path),
+  copyPath: (path) => ipcRenderer.invoke(IPC.copyPath, path),
+  trash: (req) => ipcRenderer.invoke(IPC.trash, req),
+  getApps: () => ipcRenderer.invoke(IPC.getApps),
+  measureApps: () => ipcRenderer.invoke(IPC.measureApps),
+  onScanEvent: (cb) => subscribe<ScanEvent>(IPC.scanEvent, cb),
+  onAppsEvent: (cb) => subscribe<AppsState>(IPC.appsEvent, cb)
+}
+
+contextBridge.exposeInMainWorld('disklens', api)

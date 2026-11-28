@@ -1,0 +1,29 @@
+appId: app.disklens
+productName: DiskLens
+copyright: DiskLens
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+# koffi loads a native .node binary at runtime; it cannot be loaded from inside app.asar.
+asarUnpack:
+  - node_modules/koffi/**
+  - node_modules/@koromix/**
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: ${productName}-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+mac:
+  target: dmg
+  category: public.app-category.utilities
+linux:
+  target: AppImage
+  category: Utility
