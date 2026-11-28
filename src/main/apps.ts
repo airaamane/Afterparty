@@ -16,6 +16,7 @@ import { promisify } from 'node:util'
 import { pathKey } from '@shared/paths'
 import type { AppsState, InstalledApp } from '@shared/types'
 import { measureFolders } from './scan-manager'
+import { parseInstallDate } from './install-date'
 
 const run = promisify(execFile)
 
@@ -103,12 +104,6 @@ function isUsableDir(p: string, shared: Set<string>): boolean {
   }
 }
 
-function fmtDate(d: string | null): string | null {
-  if (!d) return null
-  const m = /^(\d{4})(\d{2})(\d{2})$/.exec(d)
-  return m ? `${m[1]}-${m[2]}-${m[3]}` : d
-}
-
 async function windowsApps(): Promise<InstalledApp[]> {
   const { stdout } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', REG_SCRIPT], {
     windowsHide: true,
@@ -147,7 +142,7 @@ async function windowsApps(): Promise<InstalledApp[]> {
       name,
       version: clean(e.version),
       publisher: clean(e.publisher),
-      installDate: fmtDate(clean(e.date)),
+      installDate: parseInstallDate(clean(e.date)),
       location: location ? normDir(location) : null,
       locationInferred: inferred,
       estimate: est,
@@ -213,7 +208,11 @@ export class AppsManager {
     this.loaded = true
     try {
       const cached = JSON.parse(await readFile(this.cacheFile, 'utf8')) as AppsState
-      if (Array.isArray(cached.apps)) this.state = { ...cached, measuring: false, progress: null }
+      if (Array.isArray(cached.apps)) {
+        // Older caches kept InstallDate values that are not dates.
+        for (const a of cached.apps) a.installDate = parseInstallDate(a.installDate)
+        this.state = { ...cached, measuring: false, progress: null }
+      }
     } catch {
       /* no cache */
     }

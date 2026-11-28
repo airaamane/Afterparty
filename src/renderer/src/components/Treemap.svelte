@@ -23,9 +23,9 @@
     nodes: ScanNode[]
     rootId: number
     selectedId: number | null
-    /** Click on a folder tile: drill into it. */
+    /** Double-click: open the folder under the pointer. */
     onnavigate: (id: number) => void
-    /** Click on a file tile (or any tile with the right button). */
+    /** Click (either button): select the item under the pointer. */
     onselect: (id: number) => void
   }
 
@@ -44,8 +44,8 @@
   let canvas: HTMLCanvasElement | undefined = $state()
   let width = $state(0)
   let height = $state(0)
-  let hover = $state<Rect | null>(null)
   let mouse = $state({ x: 0, y: 0 })
+  let pointerInside = $state(false)
   let themeTick = $state(0)
 
   const layout = $derived.by((): Rect[] => {
@@ -74,6 +74,11 @@
       .round(true)(h)
     return laid.descendants().slice(1)
   })
+
+  // The tile under the pointer, from the current layout: when the layout
+  // changes under a still pointer (opening a folder, a resize, a rescan),
+  // the outline and tooltip follow the new tiles instead of the old ones.
+  const hover = $derived(pointerInside ? hit(mouse.x, mouse.y) : null)
 
   /** Index of the top-level child each rect belongs to, for its hue. */
   function branch(r: Rect): number {
@@ -189,19 +194,22 @@
 
   function onmousemove(e: MouseEvent): void {
     mouse = local(e)
-    hover = hit(mouse.x, mouse.y)
+    pointerInside = true
   }
 
+  // Click selects, double-click opens, as in the tables.
   function onclick(e: MouseEvent): void {
     const { x, y } = local(e)
     const r = hit(x, y)
-    if (!r) return
-    // Drill into the top-level folder under the pointer; keep the deepest
-    // item under the pointer selected.
-    let top: Rect = r
-    while (top.parent && top.parent.depth > 0) top = top.parent
-    onselect(r.data.id)
-    if (nodes[top.data.id]!.kind === 'dir') onnavigate(top.data.id)
+    if (r) onselect(r.data.id)
+  }
+
+  function ondblclick(e: MouseEvent): void {
+    const { x, y } = local(e)
+    let r = hit(x, y)
+    // A file or "smaller items" tile opens the folder it is drawn in.
+    while (r && r.depth > 0 && nodes[r.data.id]!.kind !== 'dir') r = r.parent
+    if (r && r.depth > 0) onnavigate(r.data.id)
   }
 
   function oncontextmenu(e: MouseEvent): void {
@@ -243,8 +251,9 @@
     style:width="{width}px"
     style:height="{height}px"
     {onmousemove}
-    onmouseleave={() => (hover = null)}
+    onmouseleave={() => (pointerInside = false)}
     {onclick}
+    {ondblclick}
     {oncontextmenu}
     aria-label="Treemap of the current folder. Use the list beside it for keyboard navigation."
   ></canvas>

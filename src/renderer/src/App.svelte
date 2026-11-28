@@ -1,5 +1,6 @@
 <script lang="ts">
   import { scan } from './lib/scan.svelte'
+  import { freeable } from '@shared/share'
   import { bytes, formatCount } from './lib/fmt'
   import AppsView from './components/AppsView.svelte'
   import ErrorsView from './components/ErrorsView.svelte'
@@ -30,7 +31,7 @@
   })
 
   const junkTotal = $derived(
-    (scan.result?.junk ?? []).reduce((s, j) => (j.managed || j.kind === 'image' ? s : s + j.alloc), 0)
+    (scan.result?.junk ?? []).reduce((s, j) => (j.managed || j.kind === 'image' ? s : s + freeable(j)), 0)
   )
 
   const tabs = $derived([
@@ -105,7 +106,10 @@
     {/if}
   </main>
 
-  <Inspector />
+  <!-- The details bar acts on scan items; the Apps list has its own actions. -->
+  {#if tab !== 'apps'}
+    <Inspector />
+  {/if}
   <Toast />
 </div>
 

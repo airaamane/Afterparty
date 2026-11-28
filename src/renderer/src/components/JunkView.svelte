@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { JunkItem, JunkKind } from '@shared/types'
   import { isSameOrUnder, parentPath } from '@shared/paths'
+  import { freeable } from '@shared/share'
   import { scan } from '../lib/scan.svelte'
   import { bytes, formatAge, formatCount, formatDate } from '../lib/fmt'
   import { byNumber, byText, type Column } from '../lib/table'
@@ -24,6 +25,8 @@
     path: string
     kind: JunkKind
     alloc: number
+    /** What deleting it gives back: alloc minus bytes hardlinked from elsewhere. */
+    free: number
     files: number
     mtime: number
     count: number
@@ -41,7 +44,7 @@
 
   let filter = $state<Filter>('all')
   let expanded = $state(new Set<string>())
-  let sortKey = $state('alloc')
+  let sortKey = $state('free')
   let sortDir = $state<'asc' | 'desc'>('desc')
   let selected = $state<string | number | null>(null)
 
@@ -49,14 +52,18 @@
   const sep = $derived(scan.sep)
   const platform = $derived(scan.platform)
 
-  /** Disk images are never "reclaimable": deleting them destroys a distro. */
+  /**
+   * Disk images are never "reclaimable": deleting them destroys a distro.
+   * Each item counts what deleting it alone frees (hardlinked bytes excluded).
+   */
   const reclaimable = $derived.by(() => {
     const t = { total: 0, byKind: {} as Record<JunkKind, number> }
     for (const k of Object.keys(LABELS) as JunkKind[]) t.byKind[k] = 0
     for (const j of junk) {
       if (j.managed || j.kind === 'image') continue
-      t.total += j.alloc
-      t.byKind[j.kind] += j.alloc
+      const f = freeable(j)
+      t.total += f
+      t.byKind[j.kind] += f
     }
     return t
   })
@@ -112,6 +119,7 @@
         path: project,
         kind: 'node_modules',
         alloc: items.reduce((s, j) => s + j.alloc, 0),
+        free: items.reduce((s, j) => s + freeable(j), 0),
         files: items.reduce((s, j) => s + j.files, 0),
         mtime: Math.max(...items.map((j) => j.mtime)),
         count: items.length,
@@ -131,6 +139,7 @@
         path: j.path,
         kind: j.kind,
         alloc: j.alloc,
+        free: freeable(j),
         files: j.files,
         mtime: j.mtime,
         count: 1,
@@ -144,6 +153,14 @@
   const columns: Column<Row>[] = [
     { key: 'path', label: 'Item / project', width: 'minmax(200px, 1fr)', sort: byText((r) => r.label), firstDir: 'asc' },
     { key: 'kind', label: 'Kind', width: '150px', sort: byText((r) => r.detail), firstDir: 'asc' },
+    {
+      key: 'free',
+      label: 'Frees',
+      width: '86px',
+      align: 'right',
+      sort: byNumber((r) => r.free),
+      title: 'What moving it to the trash gives back. Less than "On disk" when files are hardlinked from elsewhere (pnpm, uv...).'
+    },
     { key: 'alloc', label: 'On disk', width: '86px', align: 'right', sort: byNumber((r) => r.alloc) },
     { key: 'files', label: 'Files', width: '80px', align: 'right', sort: byNumber((r) => r.files) },
     { key: 'mtime', label: 'Last modified', width: '150px', align: 'right', sort: byNumber((r) => r.mtime), title: 'For node_modules: newest file in the project itself' }
@@ -158,7 +175,7 @@
     for (const r of top) {
       out.push(r)
       if (r.group && r.count > 1 && expanded.has(r.key)) {
-        const items = (groups.get(r.path) ?? []).slice().sort((a, b) => b.alloc - a.alloc)
+        const items = (groups.get(r.path) ?? []).slice().sort((a, b) => freeable(b) - freeable(a))
         for (const j of items) {
           out.push({
             key: j.path,
@@ -169,6 +186,7 @@
             path: j.path,
             kind: j.kind,
             alloc: j.alloc,
+            free: freeable(j),
             files: j.files,
             mtime: j.mtime,
             count: 1,
@@ -191,7 +209,7 @@
 
   function select(r: Row): void {
     const target = r.item
-    if (target) scan.select({ path: target.path, name: target.label, kind: 'dir', alloc: target.alloc, logical: target.logical, files: target.files })
+    if (target) scan.select({ path: target.path, name: target.label, kind: 'dir', alloc: target.alloc, logical: target.logical, files: target.files, sharedAlloc: target.shared?.alloc ?? 0 })
     else scan.selection = null
   }
 
@@ -227,6 +245,10 @@
       {/each}
     </div>
   </header>
+  <p class="note">
+    “Frees” is what moving that item alone to the Recycle Bin gives back. Files hardlinked from elsewhere (pnpm and uv stores
+    link the same files into many projects) stay allocated until every link is gone, so they count on disk but not as freed.
+  </p>
   {#if filter === 'managed'}
     <p class="note">
       These live inside installed applications or tool folders (Program Files, AppData, dot-folders in your home). Removing them
@@ -264,8 +286,10 @@
           </span>
         {:else if col.key === 'kind'}
           <span class="muted">{r.detail}</span>
+        {:else if col.key === 'free'}
+          {bytes(r.free)}
         {:else if col.key === 'alloc'}
-          {bytes(r.alloc)}
+          <span class:muted={r.free !== r.alloc}>{bytes(r.alloc)}</span>
         {:else if col.key === 'files'}
           <span class="muted">{formatCount(r.files)}</span>
         {:else if col.key === 'mtime'}

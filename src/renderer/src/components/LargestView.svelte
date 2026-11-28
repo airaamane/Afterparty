@@ -22,13 +22,22 @@
     flags: number
   }
 
+  /** A folder holding at least this share of its parent is not listed on its own. */
+  const CHAIN_SHARE = 0.99
+
   // Folders: every directory node kept in the result tree, largest first.
+  // In a chain such as npm-cache > _cacache > content-v2 > sha512, where one
+  // folder holds (nearly) all of its parent, only the outermost is listed:
+  // the inner ones would repeat the same bytes.
   const folders = $derived.by((): FolderRow[] => {
     const r = scan.result
     if (!r) return []
     const ids: number[] = []
     r.nodes.forEach((n, i) => {
-      if (i > 0 && n.kind === 'dir') ids.push(i)
+      if (i === 0 || n.kind !== 'dir') return
+      const p = r.nodes[n.parent]
+      if (n.parent > 0 && p && n.alloc > 0 && n.alloc >= CHAIN_SHARE * p.alloc) return
+      ids.push(i)
     })
     ids.sort((a, b) => r.nodes[b]!.alloc - r.nodes[a]!.alloc)
     return ids.slice(0, LIMIT).map((id) => {
@@ -64,7 +73,7 @@
     scan.selectNode(r.id)
   }
   function selectFile(f: FileEntry): void {
-    scan.select({ path: f.path, name: baseName(f.path, scan.sep), kind: 'file', alloc: f.alloc, logical: f.logical, files: 1 })
+    scan.select({ path: f.path, name: baseName(f.path, scan.sep), kind: 'file', alloc: f.alloc, logical: f.logical, files: 1, sharedAlloc: f.linked ? f.alloc : 0 })
   }
   function openFolder(r: FolderRow): void {
     scan.navigate(r.id)

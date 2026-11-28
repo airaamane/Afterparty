@@ -1,9 +1,10 @@
-import { isAbsolute, join } from 'node:path'
+import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell } from 'electron'
-import { IPC } from '@shared/ipc'
-import type { AppState, AppsState, ScanEvent, TrashRequest } from '@shared/types'
-import { isSameOrUnder } from '@shared/paths'
+import { IPC, TRASH_DURING_SCAN_MESSAGE } from '@shared/ipc'
+import type { AppState, AppsState, ScanEvent, TrashOutcome, TrashRequest } from '@shared/types'
+import { cleanPath, validateRescan, validateReveal } from './ipc-validate'
+import { loadWindowState, trackWindowState } from './window-state'
 import { ScanManager } from './scan-manager'
 import { AppsManager } from './apps'
 import { listDrives } from './drives'
@@ -21,11 +22,12 @@ let scans: ScanManager
 let apps: AppsManager
 
 function createWindow(): void {
+  const min = { width: 960, height: 600 }
+  const saved = loadWindowState(min)
   win = new BrowserWindow({
-    width: 1360,
-    height: 860,
-    minWidth: 960,
-    minHeight: 600,
+    ...(saved ? saved.bounds : { width: 1360, height: 860 }),
+    minWidth: min.width,
+    minHeight: min.height,
     show: false,
     title: 'DiskLens',
     autoHideMenuBar: true,
@@ -37,7 +39,11 @@ function createWindow(): void {
       sandbox: true
     }
   })
-  win.once('ready-to-show', () => win?.show())
+  trackWindowState(win)
+  win.once('ready-to-show', () => {
+    if (saved?.maximized) win?.maximize()
+    win?.show()
+  })
   // The renderer never opens windows or navigates away.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e) => e.preventDefault())
@@ -50,24 +56,6 @@ function createWindow(): void {
 function str(v: unknown): string {
   if (typeof v !== 'string' || v.length === 0 || v.length > 32_767) throw new Error('Invalid path argument')
   return v
-}
-
-/** Scan targets must be absolute; a relative path would resolve against the app's working folder. */
-function absPath(v: unknown): string {
-  const p = str(v)
-  if (!isAbsolute(p)) throw new Error(`Not an absolute path: ${p}`)
-  return p
-}
-
-function insideScan(p: string): boolean {
-  const r = scans.result
-  return !!r && isSameOrUnder(p, r.root, r.sep, r.platform)
-}
-
-/** Reveal is only allowed for paths the app has shown: scan items and app folders. */
-function knownPath(p: string): boolean {
-  const sep = process.platform === 'win32' ? '\\' : '/'
-  return insideScan(p) || apps.state.apps.some((a) => a.location !== null && isSameOrUnder(p, a.location, sep, process.platform))
 }
 
 function registerIpc(): void {
@@ -84,19 +72,25 @@ function registerIpc(): void {
     const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
     return r.canceled ? null : (r.filePaths[0] ?? null)
   })
-  ipcMain.handle(IPC.startScan, (_e, path: unknown) => scans.start(absPath(path)))
+  // Path arguments are checked to be absolute and normalised before any
+  // containment test (ipc-validate.ts). Trash does it in trashWithConfirm.
+  ipcMain.handle(IPC.startScan, (_e, path: unknown) => scans.start(cleanPath(path)))
   ipcMain.handle(IPC.rescan, (_e, path: unknown) => {
-    const p = str(path)
-    if (!insideScan(p)) throw new Error('Not part of the current result')
-    scans.start(p, true)
+    scans.start(validateRescan(path, scans.result), true)
   })
   ipcMain.handle(IPC.cancelScan, () => scans.cancel())
   ipcMain.handle(IPC.reveal, (_e, path: unknown) => {
-    const p = str(path)
-    if (knownPath(p)) shell.showItemInFolder(p)
+    let p: string
+    try {
+      p = validateReveal(path, scans.result, apps.state.apps.flatMap((a) => (a.location ? [a.location] : [])))
+    } catch {
+      return // paths the app has not shown are ignored
+    }
+    shell.showItemInFolder(p)
   })
   ipcMain.handle(IPC.copyPath, (_e, path: unknown) => clipboard.writeText(str(path)))
-  ipcMain.handle(IPC.trash, async (_e, req: TrashRequest) => {
+  ipcMain.handle(IPC.trash, async (_e, req: TrashRequest): Promise<TrashOutcome> => {
+    if (scans.status.running) return { ok: false, cancelled: false, message: TRASH_DURING_SCAN_MESSAGE }
     const r = scans.result
     const outcome = await trashWithConfirm(win, r, { path: str(req?.path), kind: req?.kind === 'dir' ? 'dir' : 'file' }, homedir())
     if (outcome.ok) scans.applyRemoval(req.path)

@@ -30,6 +30,8 @@ export interface SubDirRec {
 export interface HardlinkRec {
   key: string
   name: string
+  /** Total number of links the file system reports for the file. */
+  nlink: number
   alloc: number
   logical: number
   cloud: boolean
@@ -90,6 +92,11 @@ export interface ScanOptions {
   concurrency: number
   /** Only totals are needed (app size measurement). */
   measureOnly: boolean
+  /**
+   * Subtree rescan: also report, per node and junk item, the part whose
+   * files have hardlinks outside the scan root (ScanNode.ext).
+   */
+  withExt?: boolean
   /** Testing: force the handle-based stat fallback on Windows. */
   forceHandleStat?: boolean
 }

@@ -58,7 +58,7 @@ export class ListingBuilder {
     }
     l.markers |= markerForFile(rec.name)
     if (nlink > 1 && rec.key) {
-      l.hard.push({ key: rec.key, name: rec.name, alloc: rec.alloc, logical: rec.logical, cloud: rec.cloud })
+      l.hard.push({ key: rec.key, name: rec.name, nlink, alloc: rec.alloc, logical: rec.logical, cloud: rec.cloud })
     }
     if (SPECIAL_IMAGES.has(rec.name.toLowerCase())) l.special.push(rec)
     this.offerBig(rec)

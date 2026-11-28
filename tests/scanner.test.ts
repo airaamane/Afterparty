@@ -10,6 +10,8 @@ import { loadLister } from '../src/main/scanner/reader'
 import { makeFixture, MiB, type Fixture } from './fixture'
 
 const isWin = process.platform === 'win32'
+// root ignores `chmod 000` on POSIX, so the "locked" folder is readable there.
+const isRoot = process.getuid?.() === 0
 
 function options(root: string, over: Partial<ScanOptions> = {}): ScanOptions {
   return {
@@ -70,7 +72,7 @@ beforeAll(async () => {
 afterAll(() => fx?.cleanup())
 
 describe('scanner on the fixture tree', () => {
-  it('counts every reachable file once', () => {
+  it.skipIf(isRoot)('counts every reachable file once', () => {
     expect(result.stats.files).toBe(fx.distinctFiles)
   })
 
@@ -92,7 +94,7 @@ describe('scanner on the fixture tree', () => {
     expect(hard.files + other.files).toBe(1)
   })
 
-  it('skips unreadable folders and reports them', () => {
+  it.skipIf(isRoot)('skips unreadable folders and reports them', () => {
     expect(result.errorCount).toBeGreaterThanOrEqual(1)
     const err = result.errors.find((e) => e.path === fx.locked)
     expect(err?.code).toBe(isWin ? 'EACCES' : 'EACCES')
@@ -236,5 +238,112 @@ describe('result tree operations', () => {
     expect(nodePath(merged, findNode(merged, join(docs, 'new.bin')))).toBe(join(docs, 'new.bin'))
     expectConsistent(merged)
     expect(statSync(join(docs, 'new.bin')).size).toBe(MiB)
+  })
+
+  describe('junk folders with no files', () => {
+    // base/lib/index.js
+    // base/ws/package.json + ws/node_modules/@scope/dep -> link to base/lib
+    // base/gone/package.json + gone/node_modules/only.bin
+    let base: string
+    beforeAll(async () => {
+      const { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } = await import('node:fs')
+      const { tmpdir } = await import('node:os')
+      const { randomBytes } = await import('node:crypto')
+      base = mkdtempSync(join(tmpdir(), 'disklens-empty-'))
+      mkdirSync(join(base, 'lib'))
+      writeFileSync(join(base, 'lib', 'index.js'), randomBytes(64 * 1024))
+      mkdirSync(join(base, 'ws', 'node_modules', '@scope'), { recursive: true })
+      writeFileSync(join(base, 'ws', 'package.json'), '{}')
+      // A junction on Windows (no privilege needed), a symlink elsewhere.
+      symlinkSync(join(base, 'lib'), join(base, 'ws', 'node_modules', '@scope', 'dep'), isWin ? 'junction' : 'dir')
+      mkdirSync(join(base, 'gone', 'node_modules'), { recursive: true })
+      writeFileSync(join(base, 'gone', 'package.json'), '{}')
+      writeFileSync(join(base, 'gone', 'node_modules', 'only.bin'), randomBytes(MiB))
+    })
+    afterAll(async () => {
+      const { rmSync } = await import('node:fs')
+      rmSync(base, { recursive: true, force: true })
+    })
+    const junkAt = (r: ScanResult, ...parts: string[]) => r.junk.find((j) => j.path === join(base, ...parts))
+
+    it('does not list a node_modules that only holds links', async () => {
+      const r = await scan(base)
+      expect(findNode(r, join(base, 'ws', 'node_modules'))).toBeGreaterThanOrEqual(0)
+      expect(junkAt(r, 'ws', 'node_modules')).toBeUndefined()
+      expect(junkAt(r, 'gone', 'node_modules')?.files).toBe(1)
+    })
+
+    it('drops a junk item once its last file is moved to the trash', async () => {
+      const r = await scan(base)
+      const next = removePath(r, join(base, 'gone', 'node_modules', 'only.bin'))!
+      expect(next).not.toBeNull()
+      expect(junkAt(next, 'gone', 'node_modules')).toBeUndefined()
+    })
+
+    it('drops a junk item that a rescan finds empty', async () => {
+      const { rmSync } = await import('node:fs')
+      const r = await scan(base)
+      rmSync(join(base, 'gone', 'node_modules', 'only.bin'))
+      const sub = await scan(join(base, 'gone', 'node_modules'), { withExt: true })
+      const merged = spliceSubtree(r, sub)!
+      expect(junkAt(merged, 'gone', 'node_modules')).toBeUndefined()
+      expect(merged.stats.files).toBe(r.stats.files - 1)
+    })
+  })
+
+  describe('junk items after a subtree rescan', () => {
+    // base/solo/package.json + solo/node_modules/{x.bin, pkg/small.txt}
+    // base/orphan/node_modules/z.bin (no package.json beside it: managed)
+    let base: string
+    beforeAll(async () => {
+      const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs')
+      const { tmpdir } = await import('node:os')
+      const { randomBytes } = await import('node:crypto')
+      base = mkdtempSync(join(tmpdir(), 'disklens-junk-'))
+      mkdirSync(join(base, 'solo', 'node_modules', 'pkg'), { recursive: true })
+      writeFileSync(join(base, 'solo', 'package.json'), '{}')
+      writeFileSync(join(base, 'solo', 'node_modules', 'x.bin'), randomBytes(MiB))
+      writeFileSync(join(base, 'solo', 'node_modules', 'pkg', 'small.txt'), 'x')
+      mkdirSync(join(base, 'orphan', 'node_modules'), { recursive: true })
+      writeFileSync(join(base, 'orphan', 'node_modules', 'z.bin'), randomBytes(MiB))
+    })
+    afterAll(async () => {
+      const { rmSync } = await import('node:fs')
+      rmSync(base, { recursive: true, force: true })
+    })
+    const junkAt = (r: ScanResult, ...parts: string[]) => r.junk.find((j) => j.path === join(base, ...parts))
+
+    it('updates a junk item that contains the rescanned folder', async () => {
+      const { writeFileSync } = await import('node:fs')
+      const { randomBytes } = await import('node:crypto')
+      const full = await scan(base)
+      const before = junkAt(full, 'solo', 'node_modules')!
+      writeFileSync(join(base, 'solo', 'node_modules', 'pkg', 'big.bin'), randomBytes(2 * MiB))
+      const sub = await scan(join(base, 'solo', 'node_modules', 'pkg'), { insideJunk: true, withExt: true })
+      const merged = spliceSubtree(full, sub)!
+      const nmNode = merged.nodes[findNode(merged, join(base, 'solo', 'node_modules'))]!
+      const after = junkAt(merged, 'solo', 'node_modules')!
+      expect(nmNode.alloc).toBe(before.alloc + 2 * MiB)
+      expect(after.alloc).toBe(nmNode.alloc)
+      expect(after.logical).toBe(nmNode.logical)
+      expect(after.files).toBe(nmNode.files)
+      expect(after.files).toBe(before.files + 1)
+    })
+
+    it('keeps project, last-modified and managed info when rescanning a node_modules itself', async () => {
+      const full = await scan(base)
+      for (const [dir, managed] of [['solo', false], ['orphan', true]] as const) {
+        const before = junkAt(full, dir, 'node_modules')!
+        expect(before.projectPath).toBe(join(base, dir))
+        expect(!!before.managed, dir).toBe(managed)
+        const sub = await scan(join(base, dir, 'node_modules'), { withExt: true })
+        const merged = spliceSubtree(full, sub)!
+        const after = junkAt(merged, dir, 'node_modules')!
+        expect(after.projectPath, dir).toBe(before.projectPath)
+        expect(after.mtime, dir).toBe(before.mtime)
+        expect(!!after.managed, dir).toBe(managed)
+        expect(after.alloc, dir).toBe(before.alloc)
+      }
+    })
   })
 })

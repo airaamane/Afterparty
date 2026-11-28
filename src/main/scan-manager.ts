@@ -66,7 +66,8 @@ export class ScanManager {
     try {
       const raw = await readFile(this.cacheFile, 'utf8')
       const parsed = JSON.parse(raw) as ScanResult
-      if (parsed?.version === 1 && Array.isArray(parsed.nodes) && parsed.nodes.length > 0) {
+      // Older cache versions lack hardlink shares: ignore them and rescan.
+      if (parsed?.version === 2 && Array.isArray(parsed.nodes) && parsed.nodes.length > 0) {
         this.result = parsed
         this.cachedAt = parsed.finishedAt
       }
@@ -151,7 +152,7 @@ export class ScanManager {
       finish()
       this.emit({ type: 'failed', message: e.message })
     })
-    const msg: MainToWorker = { type: 'scan', options: scanOptions(target, { insideJunk }) }
+    const msg: MainToWorker = { type: 'scan', options: scanOptions(target, { insideJunk, withExt: subtree }) }
     worker.postMessage(msg)
   }
 

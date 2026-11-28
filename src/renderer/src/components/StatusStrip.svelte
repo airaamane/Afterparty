@@ -42,6 +42,14 @@
         {formatCount(r.stats.hardlinkDupes)} hardlinks counted once
       </span>
     {/if}
+    {#if r.approximate}
+      <span
+        class="badge warn"
+        title="A folder rescan or a move to the Recycle Bin involved files hardlinked across folders. Totals stay close, but which folder holds those files is only known after a full scan."
+      >
+        approximate until next full scan
+      </span>
+    {/if}
     {#if r.stats.logicalFallbackFiles > 0}
       <span class="badge warn" title="Allocation size was not available for these files; their logical size was used.">
         {formatCount(r.stats.logicalFallbackFiles)} files at logical size

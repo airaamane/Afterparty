@@ -3,12 +3,13 @@
 // records (never per-file), and finally emits a pruned ScanResult.
 //
 // Memory: one DirRec per directory plus at most KEEP_PER_DIR file records for
-// directories that have large files, a TopN heap of files, and a Set of
-// file ids for files with more than one hardlink. Millions of small files
-// cost nothing beyond their directory's counters.
+// directories that have large files, a TopN heap of files, and one small
+// row per file with more than one hardlink (see LinkTable). Millions of
+// small files cost nothing beyond their directory's counters.
 
-import { NodeFlag, type FileEntry, type JunkItem, type JunkKind, type ScanError, type ScanNode, type ScanProgress, type ScanResult } from '@shared/types'
+import { NodeFlag, type FileEntry, type JunkItem, type JunkKind, type ScanError, type ScanNode, type ScanProgress, type ScanResult, type Share } from '@shared/types'
 import { joinPath, parentPath, pathKey, baseName, isSameOrUnder } from '@shared/paths'
+import { emptyShare, shareOrNone } from '@shared/share'
 import { TopN } from './heap'
 import { KEEP_PER_DIR } from './listing'
 import { Marker } from './markers'
@@ -24,6 +25,7 @@ interface DirRec {
   name: string
   parent: DirRec | null
   idx: number
+  depth: number
   ownAlloc: number
   ownLogical: number
   ownFiles: number
@@ -45,6 +47,85 @@ interface DirRec {
   flags: number
   junk: JunkTag | null
   inJunk: boolean
+  /** Counted here, but the file has links outside this subtree (see finalize). */
+  shared: Share | null
+  /** Counted here, and the file has links outside the scan root (withExt only). */
+  ext: Share | null
+}
+
+/**
+ * Files with several hardlinks, one row each. A file's size is counted once,
+ * in the directory of the first link seen (`owner`). `lca` is the deepest
+ * directory containing every link seen so far. When all `nlink` links were
+ * seen, removing any directory below `lca` that contains the owner leaves the
+ * file allocated; when fewer were seen, some link is outside the scan and no
+ * directory of the scan frees it.
+ *
+ * Rows live in typed arrays (directories by DirRec.idx) rather than one
+ * object per file: a home folder with pnpm/uv stores can hold close to a
+ * million such files.
+ */
+class LinkTable {
+  private index = new Map<string, number>()
+  size = 0
+  owner = new Int32Array(1024)
+  lca = new Int32Array(1024)
+  seen = new Uint32Array(1024)
+  nlink = new Uint32Array(1024)
+  alloc = new Float64Array(1024)
+  logical = new Float64Array(1024)
+
+  find(key: string): number {
+    return this.index.get(key) ?? -1
+  }
+
+  add(key: string, owner: number, nlink: number, alloc: number, logical: number): void {
+    if (this.size === this.owner.length) this.grow()
+    const i = this.size++
+    this.index.set(key, i)
+    this.owner[i] = owner
+    this.lca[i] = owner
+    this.seen[i] = 1
+    this.nlink[i] = nlink
+    this.alloc[i] = alloc
+    this.logical[i] = logical
+  }
+
+  /** Some link of the file was not seen by this scan. */
+  outside(i: number): boolean {
+    return this.seen[i]! < this.nlink[i]!
+  }
+
+  private grow(): void {
+    const n = this.owner.length * 2
+    const g = <T extends Int32Array | Uint32Array | Float64Array>(a: T, make: new (n: number) => T): T => {
+      const b = new make(n)
+      b.set(a)
+      return b
+    }
+    this.owner = g(this.owner, Int32Array)
+    this.lca = g(this.lca, Int32Array)
+    this.seen = g(this.seen, Uint32Array)
+    this.nlink = g(this.nlink, Uint32Array)
+    this.alloc = g(this.alloc, Float64Array)
+    this.logical = g(this.logical, Float64Array)
+  }
+}
+
+function commonAncestor(a: DirRec, b: DirRec): DirRec {
+  while (a.depth > b.depth) a = a.parent!
+  while (b.depth > a.depth) b = b.parent!
+  while (a !== b) {
+    a = a.parent!
+    b = b.parent!
+  }
+  return a
+}
+
+function addTo(target: Share, alloc: number, logical: number, files: number): void {
+  target.alloc += alloc
+  target.logical += logical
+  target.files += files
 }
 
 type TopFile = FileEntry
@@ -64,7 +145,7 @@ export class Scanner {
   private recs: DirRec[] = []
   private stack: DirRec[] = []
   private top: TopN<TopFile>
-  private seenLinks = new Set<string>()
+  private links = new LinkTable()
   private errors: ScanError[] = []
   private errorCount = 0
   private cancelled = false
@@ -76,6 +157,8 @@ export class Scanner {
   private cacheBaseNames = new Set<string>()
   private managedKeys: string[]
   private specials: JunkItem[] = []
+  /** specials index -> hardlink key, for ext in subtree rescans. */
+  private specialKeys = new Map<number, string>()
   private totals = { files: 0, alloc: 0, logical: 0, cloudFiles: 0, cloudLogical: 0, links: 0, hardDupes: 0, hardDupeBytes: 0, hardDupeLogical: 0, logicalFallback: 0, statFallback: 0 }
 
   constructor(
@@ -138,6 +221,7 @@ export class Scanner {
       name,
       parent,
       idx: this.recs.length,
+      depth: parent ? parent.depth + 1 : 0,
       ownAlloc: 0,
       ownLogical: 0,
       ownFiles: 0,
@@ -155,7 +239,9 @@ export class Scanner {
       markers: 0,
       flags: 0,
       junk: null,
-      inJunk: false
+      inJunk: false,
+      shared: null,
+      ext: null
     }
     this.recs.push(r)
     if (parent) parent.children.push(r)
@@ -255,10 +341,16 @@ export class Scanner {
     }
 
     // Hardlinks: the first link seen anywhere in the scan is counted, later
-    // links to the same file id are subtracted again.
+    // links to the same file id are subtracted again. Every sighting widens
+    // the file's common ancestor (used for shared bytes in finalize).
     let dupes: Set<string> | null = null
     for (const h of l.hard) {
-      if (this.seenLinks.has(h.key)) {
+      const L = this.links
+      const li = L.find(h.key)
+      if (li >= 0) {
+        L.seen[li]!++
+        if (h.nlink > L.nlink[li]!) L.nlink[li] = h.nlink
+        L.lca[li] = commonAncestor(this.recs[L.lca[li]!]!, rec).idx
         l.files--
         l.alloc -= h.alloc
         l.logical -= h.logical
@@ -271,7 +363,7 @@ export class Scanner {
         t.hardDupeLogical += h.logical
         ;(dupes ??= new Set()).add(h.name)
       } else {
-        this.seenLinks.add(h.key)
+        L.add(h.key, rec.idx, h.nlink, h.alloc, h.logical)
       }
     }
 
@@ -303,11 +395,20 @@ export class Scanner {
       for (const f of l.big) {
         if (dupes?.has(f.name)) continue
         if (this.top.admits(f.alloc)) {
-          this.top.push({ path: joinPath(path, f.name, this.opts.sep), alloc: f.alloc, logical: f.logical, mtime: f.mtime, cloud: f.cloud })
+          this.top.push({
+            path: joinPath(path, f.name, this.opts.sep),
+            alloc: f.alloc,
+            logical: f.logical,
+            mtime: f.mtime,
+            cloud: f.cloud,
+            ...(f.key ? { linked: true } : {})
+          })
         }
         if (f.alloc > 0 && f.alloc >= leafMin) {
           const big = (rec.big ??= [])
-          if (big.length < KEEP_PER_DIR) big.push({ name: f.name, alloc: f.alloc, logical: f.logical, mtime: f.mtime, cloud: f.cloud })
+          if (big.length < KEEP_PER_DIR) {
+            big.push({ name: f.name, alloc: f.alloc, logical: f.logical, mtime: f.mtime, cloud: f.cloud, ...(f.key ? { key: f.key } : {}) })
+          }
         }
       }
       for (const s of l.special) {
@@ -320,8 +421,11 @@ export class Scanner {
           alloc: s.alloc,
           logical: s.logical,
           files: 1,
-          mtime: s.mtime
+          mtime: s.mtime,
+          // A linked disk image is not freed by deleting this one name.
+          ...(s.key ? { shared: { alloc: s.alloc, logical: s.logical, files: 1 } } : {})
         })
+        if (s.key) this.specialKeys.set(this.specials.length - 1, s.key)
       }
     }
 
@@ -391,7 +495,7 @@ export class Scanner {
       durationMs: Date.now() - this.startedAt
     }
     const base: ScanResult = {
-      version: 1,
+      version: 2,
       root: this.opts.root,
       sep: this.opts.sep,
       platform: this.opts.platform,
@@ -407,11 +511,15 @@ export class Scanner {
     }
     if (this.opts.measureOnly) return base
 
+    this.distributeLinks()
     base.nodes = this.buildNodes(root)
     base.topFiles = this.top.sortedDesc()
     const junk: JunkItem[] = []
     for (const r of recs) {
-      if (!r.junk) continue
+      // A junk folder with no files counted in it (only links, such as a
+      // workspace package's node_modules, or files counted at another
+      // hardlink) frees nothing, so it is not listed.
+      if (!r.junk || r.files === 0) continue
       const item: JunkItem = {
         kind: r.junk.kind,
         label: r.junk.label,
@@ -421,6 +529,10 @@ export class Scanner {
         files: r.files,
         mtime: r.newest || r.mtime
       }
+      const shared = shareOrNone(r.shared)
+      if (shared) item.shared = shared
+      const ext = this.opts.withExt ? shareOrNone(r.ext) : undefined
+      if (ext) item.ext = ext
       if (r.junk.kind === 'node_modules' && r.parent) {
         item.projectPath = this.pathOf(r.parent)
         item.mtime = r.parent.projNewest || r.parent.mtime
@@ -430,8 +542,43 @@ export class Scanner {
       if (r.junk.kind !== 'cache' && this.isManaged(item.path)) item.managed = true
       junk.push(item)
     }
+    if (this.opts.withExt) {
+      this.specials.forEach((s, i) => {
+        const key = this.specialKeys.get(i)
+        if (key && this.isOutside(key)) s.ext = { alloc: s.alloc, logical: s.logical, files: 1 }
+      })
+    }
     base.junk = junk.concat(this.specials).sort((a, b) => b.alloc - a.alloc)
     return base
+  }
+
+  /** The file has a link that this scan did not see (outside the root). */
+  private isOutside(key: string): boolean {
+    const li = this.links.find(key)
+    return li >= 0 && this.links.outside(li)
+  }
+
+  /**
+   * Sets `shared` on every directory that counts a hardlinked file while a
+   * link to it exists outside that directory: from the owner directory up to,
+   * not including, the common ancestor of all links. When not every link was
+   * seen, some link lies outside the scan, so it goes all the way up to the
+   * root (inclusive); with `withExt` those also feed `ext`.
+   */
+  private distributeLinks(): void {
+    const withExt = !!this.opts.withExt
+    const L = this.links
+    for (let i = 0; i < L.size; i++) {
+      const outside = L.outside(i)
+      const owner = this.recs[L.owner[i]!]!
+      const stop = outside ? null : this.recs[L.lca[i]!]!
+      const alloc = L.alloc[i]!
+      const logical = L.logical[i]!
+      for (let d: DirRec | null = owner; d && d !== stop; d = d.parent) addTo((d.shared ??= emptyShare()), alloc, logical, 1)
+      if (outside && withExt) {
+        for (let d: DirRec | null = owner; d; d = d.parent) addTo((d.ext ??= emptyShare()), alloc, logical, 1)
+      }
+    }
   }
 
   /**
@@ -477,12 +624,27 @@ export class Scanner {
       if (kept[r.parent!.idx] && admit(r.alloc)) kept[i] = 1
     }
 
+    const withExt = !!this.opts.withExt
     const nodes: ScanNode[] = []
+    const withShares = (n: ScanNode, shared: Share | null | undefined, ext: Share | null | undefined): ScanNode => {
+      const sh = shareOrNone(shared)
+      if (sh) n.shared = sh
+      const ex = withExt ? shareOrNone(ext) : undefined
+      if (ex) n.ext = ex
+      return n
+    }
+    // A file with other hardlinks: deleting it frees nothing, so all of it is
+    // shared. It is external when a link lies outside the scan root.
+    const leafShares = (f: FileRec): { shared: Share | null; ext: Share | null } => {
+      if (!f.key) return { shared: null, ext: null }
+      const whole = { alloc: f.alloc, logical: f.logical, files: 1 }
+      return { shared: whole, ext: this.isOutside(f.key) ? { ...whole } : null }
+    }
     const dirNode = (r: DirRec, parent: number): number => {
       let flags = r.flags
       if (r.junk) flags |= NodeFlag.Junk
       if (r.cloudFiles > 0) flags |= NodeFlag.Cloud
-      nodes.push({
+      nodes.push(withShares({
         name: r.name,
         kind: 'dir',
         parent,
@@ -494,7 +656,7 @@ export class Scanner {
         mtime: r.newest || r.mtime,
         flags,
         cloudFiles: r.cloudFiles
-      })
+      }, r.shared, r.ext))
       return nodes.length - 1
     }
 
@@ -508,6 +670,15 @@ export class Scanner {
       let restFiles = r.files
       let restDirs = r.dirs
       let restCloud = r.cloudFiles
+      // ext is additive (each file is counted in exactly one place), so the
+      // bucket's share is exact. shared is not additive across siblings
+      // (siblings can share links among themselves); the bucket gets the
+      // remainder, clamped at 0. Buckets cannot be trashed.
+      const restShared = { ...(r.shared ?? emptyShare()) }
+      const restExt = { ...(r.ext ?? emptyShare()) }
+      const take = (into: Share, from: Share | null) => {
+        if (from) addTo(into, -from.alloc, -from.logical, -from.files)
+      }
       for (const c of r.children) {
         if (!kept[c.idx]) continue
         restAlloc -= c.alloc
@@ -515,6 +686,8 @@ export class Scanner {
         restFiles -= c.files
         restDirs -= c.dirs + 1
         restCloud -= c.cloudFiles
+        take(restShared, c.shared)
+        take(restExt, c.ext)
         kids.push({
           alloc: c.alloc,
           make: () => {
@@ -531,10 +704,13 @@ export class Scanner {
           restLogical -= f.logical
           restFiles -= 1
           if (f.cloud) restCloud -= 1
+          const ls = leafShares(f)
+          take(restShared, ls.shared)
+          take(restExt, ls.ext)
           kids.push({
             alloc: f.alloc,
             make: () => {
-              nodes.push({
+              nodes.push(withShares({
                 name: f.name,
                 kind: 'file',
                 parent: id,
@@ -546,7 +722,7 @@ export class Scanner {
                 mtime: f.mtime,
                 flags: f.cloud ? NodeFlag.Cloud : 0,
                 cloudFiles: f.cloud ? 1 : 0
-              })
+              }, ls.shared, ls.ext))
               return nodes.length - 1
             }
           })
@@ -556,7 +732,8 @@ export class Scanner {
         kids.push({
           alloc: restAlloc,
           make: () => {
-            nodes.push({
+            const clamp = (x: Share): Share => ({ alloc: Math.max(0, x.alloc), logical: Math.max(0, x.logical), files: Math.max(0, x.files) })
+            nodes.push(withShares({
               name: '',
               kind: 'other',
               parent: id,
@@ -568,7 +745,7 @@ export class Scanner {
               mtime: 0,
               flags: restCloud > 0 ? NodeFlag.Cloud : 0,
               cloudFiles: Math.max(0, restCloud)
-            })
+            }, clamp(restShared), clamp(restExt)))
             return nodes.length - 1
           }
         })

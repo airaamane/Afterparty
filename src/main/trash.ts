@@ -10,31 +10,12 @@ import { execFile } from 'node:child_process'
 import { lstat } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import { dialog, shell, type BrowserWindow } from 'electron'
-import { formatBytes, formatCount } from '@shared/format'
-import { isSameOrUnder } from '@shared/paths'
-import { findNode } from '@shared/tree'
+import { formatBytes } from '@shared/format'
 import type { ScanResult, TrashOutcome, TrashRequest } from '@shared/types'
+import { confirmDetail, knownSize, type KnownSize } from './trash-text'
+import { trashRefusal } from './ipc-validate'
 
 const run = promisify(execFile)
-
-interface KnownSize {
-  alloc: number
-  logical: number
-  files: number
-}
-
-function knownSize(result: ScanResult, path: string): KnownSize | null {
-  const id = findNode(result, path)
-  if (id > 0) {
-    const n = result.nodes[id]!
-    if (n.kind !== 'other') return { alloc: n.alloc, logical: n.logical, files: n.kind === 'file' ? 1 : n.files }
-  }
-  const f = result.topFiles.find((x) => x.path === path)
-  if (f) return { alloc: f.alloc, logical: f.logical, files: 1 }
-  const j = result.junk.find((x) => x.path === path)
-  if (j) return { alloc: j.alloc, logical: j.logical, files: j.files }
-  return null
-}
 
 async function regDword(key: string, name: string): Promise<number | null> {
   try {
@@ -96,13 +77,9 @@ export async function trashWithConfirm(
 ): Promise<TrashOutcome> {
   if (!result) return { ok: false, cancelled: false, message: 'No scan result.' }
   const { path } = req
-  const { sep, platform } = result
-  if (typeof path !== 'string' || !isSameOrUnder(path, result.root, sep, platform)) {
-    return { ok: false, cancelled: false, message: 'Only items inside the scanned folder can be moved to the trash.' }
-  }
-  if (isSameOrUnder(result.root, path, sep, platform) || isSameOrUnder(home, path, sep, platform)) {
-    return { ok: false, cancelled: false, message: 'Refusing to trash the scanned folder, your home folder, or a folder containing them.' }
-  }
+  const { platform } = result
+  const refusal = typeof path === 'string' ? trashRefusal(path, result, home) : 'Invalid path argument'
+  if (refusal) return { ok: false, cancelled: false, message: refusal }
   try {
     await lstat(path)
   } catch {
@@ -122,12 +99,11 @@ export async function trashWithConfirm(
     }
   }
 
-  const fileInfo = req.kind === 'dir' ? `${formatCount(size.files)} files, ` : ''
   const opts = {
     type: 'warning' as const,
     title: `Move to ${binName}`,
     message: `Move this ${req.kind === 'dir' ? 'folder' : 'file'} to the ${binName}?`,
-    detail: `${path}\n\n${fileInfo}${formatBytes(size.alloc, platform)} on disk (${formatBytes(size.logical, platform)} logical).\n\nYou can restore it from the ${binName}.`,
+    detail: confirmDetail(path, req.kind, size, platform),
     buttons: [`Move to ${binName}`, 'Cancel'],
     defaultId: 1,
     cancelId: 1,

@@ -38,3 +38,11 @@ export interface DiskLensApi {
   onScanEvent(cb: (e: ScanEvent) => void): () => void
   onAppsEvent(cb: (s: AppsState) => void): () => void
 }
+
+/**
+ * Moving to the trash is refused while a scan runs: the scan in flight would
+ * overwrite the update with a result that still contains the item. Main
+ * enforces this in the trash handler; the renderer applies the same rule to
+ * the button and the Delete key.
+ */
+export const TRASH_DURING_SCAN_MESSAGE = 'Wait for the scan to finish before moving items to the trash.'

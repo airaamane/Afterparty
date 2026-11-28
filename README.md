@@ -47,15 +47,20 @@ The installer is not code signed, so Windows SmartScreen will warn on first run.
   drive, **Folder…** for any folder, then **Scan**. The last result is cached
   and shown instantly the next time you open the app; the status line says
   "from cache" and when it was scanned.
-- **Treemap.** Click a block to drill into its top-level folder (the block
-  you clicked is selected). Right-click selects without drilling in. The
+- **Treemap.** Click a block to select it; double-click to open the folder
+  it shows (for a file, the folder it is in), as in the tables. The
   breadcrumbs and the **Up** button go back. The list beside the treemap
   shows the current folder's children with size on disk and % of parent.
 - **Largest.** The 500 largest folders and the 500 largest files, sortable by
-  any column.
+  any column. A folder that holds 99% or more of its parent is not listed on
+  its own, so a chain such as npm-cache > _cacache > content-v2 > sha512
+  shows once, as its outermost folder.
 - **Developer junk.** node_modules grouped by project with the project's last
   modified date, virtualenvs, build output, package-manager caches and
-  Docker/WSL disk images, with a total reclaimable figure.
+  Docker/WSL disk images, with a total reclaimable figure. A folder with no
+  files counted in it is not listed: for example a workspace package's
+  node_modules that only holds links, or one whose files are all hardlinks
+  already counted at another link. Deleting it frees nothing.
 - **Apps.** Installed applications. **Measure sizes** measures each install
   folder on disk; until then, vendor estimates are shown and marked `est.`
 - **Could not read.** Every folder or file that was skipped (access denied,
@@ -98,7 +103,14 @@ compression, cloud placeholders or reparse tags:
   are opened with `FILE_FLAG_OPEN_REPARSE_POINT`.
 - **Hardlinks** are counted once, keyed on volume serial + file ID. The first
   link seen carries the size; the status line shows how many duplicates were
-  skipped.
+  skipped. Deleting one link frees nothing while another link exists, so
+  every folder also records the part of its size that is **shared**: bytes
+  of hardlinked files that have a link outside that folder (elsewhere in the
+  scan, or outside the scanned folder altogether when the file's link count
+  is higher than the links the scan saw). What deleting a folder frees is its
+  size on disk minus its shared bytes. The Developer junk view ranks by that
+  figure ("Frees"), the inspector shows it when it differs, and the trash
+  dialog states both the size on disk and what the move frees.
 - **Cloud-only placeholders** (OneDrive Files-On-Demand and any other Cloud
   Files provider) are recognised by `OFFLINE`, `RECALL_ON_OPEN` or
   `RECALL_ON_DATA_ACCESS` and are never opened, so nothing is downloaded. They
@@ -181,7 +193,10 @@ renderer (Svelte)  ──invoke──▶  main process  ──postMessage──�
   rescans and trashing) at `%APPDATA%\disklens\scan-cache\last-scan.json`.
   The apps list is cached in `apps.json` next to it.
 - **"Reclaimable"** counts node_modules, virtualenvs, build output and
-  package caches. It **excludes** Docker/WSL disk images (deleting one
+  package caches, each at what deleting it frees: its size on disk minus the
+  bytes of hardlinked files that also have a link outside it (a pnpm or uv
+  store's files hardlinked into a project count 0 there). The size on disk
+  is shown beside it when the two differ. It **excludes** Docker/WSL disk images (deleting one
   destroys the distro, so the UI says to compact or unregister it instead).
   It also excludes anything that lives inside installed software ("Inside
   apps & tools"): under Program Files, ProgramData, AppData or Windows; a
@@ -277,13 +292,26 @@ Other checks:
   re-queried.
 - **Hardlink attribution** goes to whichever link the parallel scan reaches
   first, so with several links in different folders, which folder "owns" the
-  size can vary between scans. Totals are exact. pnpm and uv stores make
-  heavy use of hardlinks; this home folder has 785,000 duplicate links
-  (14.5 GB counted once).
+  size can vary between scans. Totals and what each folder frees ("Frees")
+  are exact and do not depend on it. pnpm and uv stores make heavy use of
+  hardlinks; this home folder has 785,000 duplicate links (14.5 GB counted
+  once). Tracking where each of them lies costs about 30–80 MB of extra
+  memory during a full home scan (peak about 1.0 GB, was 0.94 GB).
+- **"Frees" is per item.** Two folders that share the same hardlinked files
+  (two projects using one pnpm store) each free 0, but deleting both frees
+  those files if no other link remains. The reclaimable total adds the
+  per-item figures, so it can understate that case; it never overstates.
 - **After trashing or a subtree rescan,** totals and the tree are exact, but
   the "Largest files" list can only drop entries. Files outside the previous
   top 500 that would now qualify appear after the next full scan. The status
   bar's hardlink and fallback counters are not adjusted by a subtree rescan.
+- **Hardlinks across a rescanned folder's boundary:** a subtree rescan sees
+  every file in the folder, including ones the full scan counted at another
+  link outside it. The rescan keeps only as much of those as the full scan
+  had counted inside the folder, so with no change on disk every total stays
+  identical. If the folder changed and has such links, or a moved item held
+  hardlinked files, which folder holds those files is no longer certain, and
+  the status bar says "approximate until next full scan" until a full scan.
 - **Folders that only an administrator can read** are skipped and listed
   under "Could not read". DiskLens does not ask for elevation.
 - **Apps:** Microsoft Store (MSIX) apps are not listed. Apps are read from

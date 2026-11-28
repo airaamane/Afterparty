@@ -21,6 +21,11 @@
     <div class="size">
       <strong>{bytes(sel.alloc)}</strong>
       <span class="muted">on disk · {bytes(sel.logical)} logical{sel.kind === 'dir' ? ` · ${formatCount(sel.files)} files` : ''}</span>
+      {#if sel.sharedAlloc > 0}
+        <span class="badge" title="Hardlinked from elsewhere: this part stays allocated if the item is deleted">
+          frees {bytes(Math.max(0, sel.alloc - sel.sharedAlloc))}
+        </span>
+      {/if}
     </div>
     <div class="actions">
       <button class="btn small" type="button" onclick={() => reveal(sel.path)}>{revealLabel}</button>
@@ -33,7 +38,7 @@
       <button
         class="btn small danger"
         type="button"
-        disabled={isRoot || scan.running}
+        disabled={isRoot || !scan.canTrash}
         onclick={() => moveToTrash({ path: sel.path, kind: sel.kind })}
         title="Asks for confirmation first (Delete key)"
       >

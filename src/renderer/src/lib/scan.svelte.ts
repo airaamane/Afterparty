@@ -20,6 +20,8 @@ export interface Selection {
   alloc: number
   logical: number
   files: number
+  /** Part of alloc that stays allocated after deleting (hardlinks elsewhere). */
+  sharedAlloc: number
   /** Node id when the item is part of the result tree. */
   nodeId: number | null
 }
@@ -61,6 +63,8 @@ class ScanStore {
     }
     return out
   })
+  /** Same rule as the main process's trash handler (see TRASH_DURING_SCAN_MESSAGE). */
+  canTrash: boolean = $derived(!this.running)
   sep: string = $derived(this.result?.sep ?? (this.platform === 'win32' ? '\\' : '/'))
 
   /** Subscribes to main-process events. Returns the unsubscribe function. */
@@ -169,6 +173,7 @@ class ScanStore {
       alloc: n.alloc,
       logical: n.logical,
       files: n.files,
+      sharedAlloc: n.shared?.alloc ?? 0,
       nodeId: id
     }
   }

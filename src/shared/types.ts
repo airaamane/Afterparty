@@ -18,6 +18,16 @@ export const NodeFlag = {
 } as const
 
 /**
+ * Part of a node's counted size that belongs to hardlinked files: bytes,
+ * logical bytes and number of files.
+ */
+export interface Share {
+  alloc: number
+  logical: number
+  files: number
+}
+
+/**
  * One node of the (pruned) result tree. Directories are kept when they are
  * among the largest `nodeBudget` items of the scan; everything smaller is
  * rolled into one `other` node per directory. Files appear as leaves only when
@@ -43,6 +53,18 @@ export interface ScanNode {
   flags: number
   /** Cloud-only placeholder files at or below this node. */
   cloudFiles: number
+  /**
+   * The part of this node's counted size that belongs to hardlinked files
+   * with at least one link outside this node. Deleting the node does not
+   * free it: `alloc - shared.alloc` is what deleting it gives back.
+   * Omitted when zero.
+   */
+  shared?: Share
+  /**
+   * Only in results of a subtree rescan, consumed by spliceSubtree: the part
+   * counted here whose files have links outside the rescanned folder.
+   */
+  ext?: Share
 }
 
 export interface FileEntry {
@@ -51,6 +73,8 @@ export interface FileEntry {
   logical: number
   mtime: number
   cloud: boolean
+  /** The file has other hardlinks: deleting this name frees nothing. */
+  linked?: boolean
 }
 
 export type JunkKind = 'node_modules' | 'venv' | 'build' | 'cache' | 'image'
@@ -76,6 +100,10 @@ export interface JunkItem {
    * would break that app.
    */
   managed?: boolean
+  /** As ScanNode.shared: counted here but still allocated after deleting it. */
+  shared?: Share
+  /** As ScanNode.ext (subtree rescans only). */
+  ext?: Share
 }
 
 export interface ScanError {
@@ -106,7 +134,7 @@ export interface ScanStats {
 }
 
 export interface ScanResult {
-  version: 1
+  version: 2
   /** Absolute path of the scanned folder, as the user sees it. */
   root: string
   sep: '/' | '\\'
@@ -123,6 +151,11 @@ export interface ScanResult {
   errors: ScanError[]
   errorCount: number
   stats: ScanStats
+  /**
+   * Set when an in-place update (subtree rescan, trash) could not keep every
+   * figure exact because of hardlinks; cleared by the next full scan.
+   */
+  approximate?: boolean
 }
 
 export interface ScanProgress {
