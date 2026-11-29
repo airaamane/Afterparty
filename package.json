@@ -1,6 +1,6 @@
 {
   "name": "disklens",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "See exactly what is taking up storage on this machine",
   "main": "./out/main/index.js",
   "author": "DiskLens",
