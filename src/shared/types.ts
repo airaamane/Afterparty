@@ -242,3 +242,17 @@ export interface AppsState {
   progress: { done: number; total: number; current: string | null } | null
   note: string | null
 }
+
+/** What Windows (or, elsewhere, Node's os module) reports about this PC. */
+export interface SystemInfo {
+  os: { name: string; version?: string; arch?: string }
+  computer?: { maker?: string; model?: string; board?: string; bios?: string; biosDate?: string }
+  cpus: { name: string; cores?: number; threads?: number; maxMHz?: number; l2KB?: number; l3KB?: number }[]
+  memory: { total: number; type?: string; sticks: { slot?: string; size: number; mts?: number; maker?: string; part?: string }[] }
+  gpus: { name: string; memory?: number; driver?: string; driverDate?: string }[]
+  /** Physical pixels (size × scale factor). */
+  displays: { width: number; height: number; hz?: number; scale?: number; primary?: boolean }[]
+  disks: { model: string; media?: string; bus?: string; size: number }[]
+  /** Set when Windows could not be queried; the rest is the os fallback. */
+  note?: string
+}

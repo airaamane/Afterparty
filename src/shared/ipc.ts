@@ -3,7 +3,7 @@
 // every channel. Keeping both sides on these names and types means a renamed
 // channel or changed payload is a compile error, not a silent no-op.
 
-import type { AppState, AppsState, DriveInfo, ScanEvent, TrashOutcome, TrashRequest } from './types'
+import type { AppState, AppsState, DriveInfo, ScanEvent, SystemInfo, TrashOutcome, TrashRequest } from './types'
 
 export const IPC = {
   getState: 'state:get',
@@ -17,6 +17,7 @@ export const IPC = {
   trash: 'item:trash',
   getApps: 'apps:get',
   measureApps: 'apps:measure',
+  getSystemInfo: 'system:get',
   scanEvent: 'scan:event',
   appsEvent: 'apps:event'
 } as const
@@ -35,6 +36,8 @@ export interface DiskLensApi {
   trash(req: TrashRequest): Promise<TrashOutcome>
   getApps(): Promise<AppsState>
   measureApps(): Promise<void>
+  /** The PC's configuration, read on the first call and kept for the session. */
+  getSystemInfo(): Promise<SystemInfo>
   onScanEvent(cb: (e: ScanEvent) => void): () => void
   onAppsEvent(cb: (s: AppsState) => void): () => void
 }

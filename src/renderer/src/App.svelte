@@ -8,11 +8,12 @@
   import JunkView from './components/JunkView.svelte'
   import LargestView from './components/LargestView.svelte'
   import StatusStrip from './components/StatusStrip.svelte'
+  import SystemView from './components/SystemView.svelte'
   import Toast from './components/Toast.svelte'
   import Toolbar from './components/Toolbar.svelte'
   import TreemapView from './components/TreemapView.svelte'
 
-  type Tab = 'treemap' | 'largest' | 'junk' | 'apps' | 'errors'
+  type Tab = 'treemap' | 'largest' | 'junk' | 'apps' | 'pc' | 'errors'
   let tab = $state<Tab>('treemap')
 
   // Connect the shared store to the main process once, for the app's lifetime.
@@ -39,6 +40,7 @@
     { id: 'largest' as const, label: 'Largest' },
     { id: 'junk' as const, label: 'Developer junk', extra: scan.result ? bytes(junkTotal) : '' },
     { id: 'apps' as const, label: 'Apps' },
+    { id: 'pc' as const, label: 'This PC' },
     { id: 'errors' as const, label: 'Could not read', extra: scan.result ? formatCount(scan.result.errorCount) : '' }
   ])
 
@@ -78,6 +80,8 @@
       <div class="center faint">Loading…</div>
     {:else if tab === 'apps'}
       <AppsView />
+    {:else if tab === 'pc'}
+      <SystemView />
     {:else if !scan.result}
       <div class="center">
         {#if scan.running}
@@ -106,8 +110,8 @@
     {/if}
   </main>
 
-  <!-- The details bar acts on scan items; the Apps list has its own actions. -->
-  {#if tab !== 'apps'}
+  <!-- The details bar acts on scan items; Apps and This PC are not scan items. -->
+  {#if tab !== 'apps' && tab !== 'pc'}
     <Inspector />
   {/if}
   <Toast />

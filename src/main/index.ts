@@ -1,10 +1,11 @@
 import { join } from 'node:path'
 import { homedir } from 'node:os'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, screen, shell } from 'electron'
 import { IPC, TRASH_DURING_SCAN_MESSAGE } from '@shared/ipc'
-import type { AppState, AppsState, ScanEvent, TrashOutcome, TrashRequest } from '@shared/types'
+import type { AppState, AppsState, ScanEvent, SystemInfo, TrashOutcome, TrashRequest } from '@shared/types'
 import { cleanPath, validateRescan, validateReveal } from './ipc-validate'
 import { loadWindowState, trackWindowState } from './window-state'
+import { readSystemInfo, type HardwareInfo } from './system-info'
 import { ScanManager } from './scan-manager'
 import { AppsManager } from './apps'
 import { listDrives } from './drives'
@@ -20,6 +21,8 @@ function send(channel: string, payload: unknown): void {
 const cacheDir = () => join(app.getPath('userData'), 'scan-cache')
 let scans: ScanManager
 let apps: AppsManager
+// Hardware does not change while the app runs: query Windows once, on first use.
+let hardware: Promise<HardwareInfo> | null = null
 
 function createWindow(): void {
   const min = { width: 960, height: 600 }
@@ -99,6 +102,19 @@ function registerIpc(): void {
   ipcMain.handle(IPC.getApps, () => apps.get())
   ipcMain.handle(IPC.measureApps, () => {
     void apps.measure()
+  })
+  ipcMain.handle(IPC.getSystemInfo, async (): Promise<SystemInfo> => {
+    const hw = await (hardware ??= readSystemInfo())
+    // Monitors can change (plugged in, resolution), so these are read each time.
+    const primary = screen.getPrimaryDisplay().id
+    const displays = screen.getAllDisplays().map((d) => ({
+      width: Math.round(d.size.width * d.scaleFactor),
+      height: Math.round(d.size.height * d.scaleFactor),
+      hz: d.displayFrequency > 0 ? Math.round(d.displayFrequency) : undefined,
+      scale: d.scaleFactor,
+      primary: d.id === primary
+    }))
+    return { ...hw, displays }
   })
 }
 

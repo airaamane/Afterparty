@@ -23,6 +23,7 @@ const api: DiskLensApi = {
   trash: (req) => ipcRenderer.invoke(IPC.trash, req),
   getApps: () => ipcRenderer.invoke(IPC.getApps),
   measureApps: () => ipcRenderer.invoke(IPC.measureApps),
+  getSystemInfo: () => ipcRenderer.invoke(IPC.getSystemInfo),
   onScanEvent: (cb) => subscribe<ScanEvent>(IPC.scanEvent, cb),
   onAppsEvent: (cb) => subscribe<AppsState>(IPC.appsEvent, cb)
 }

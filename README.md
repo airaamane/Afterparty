@@ -63,6 +63,10 @@ The installer is not code signed, so Windows SmartScreen will warn on first run.
   already counted at another link. Deleting it frees nothing.
 - **Apps.** Installed applications. **Measure sizes** measures each install
   folder on disk; until then, vendor estimates are shown and marked `est.`
+- **This PC.** The basic configuration Windows reports: Windows version,
+  computer and motherboard, BIOS, CPU, each memory module, GPUs (with their
+  real memory size), displays and disks. It is read once per session, the
+  first time the tab opens, and needs no admin rights.
 - **Could not read.** Every folder or file that was skipped (access denied,
   in use and so on) with the total count.
 - **Actions** (bottom bar, for the selection): Show in Explorer/Finder, Copy
