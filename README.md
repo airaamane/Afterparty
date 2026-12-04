@@ -1,5 +1,7 @@
 # DiskLens
 
+https://github.com/user-attachments/assets/2f351e6e-9ae8-4e4d-b0b0-28c0278fd046
+
 A desktop app that shows exactly what is taking up storage on this machine:
 a treemap you can drill into, the largest folders and files, developer junk
 you can reclaim, and installed applications with their size.
