@@ -6,3 +6,6 @@ dist/
 # Working notes: design specs, plans and review logs stay local.
 docs/superpowers/
 REVIEW.md
+
+# Launch video, social image and post drafts made with /brag.
+brag-output/
