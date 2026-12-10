@@ -1,0 +1,16 @@
+<!--
+  SignPath artifact configuration "installer": signs the NSIS installer,
+  which is built around the already signed Afterparty.exe
+  (.github/workflows/release.yml). The upload is a zip with the installer
+  at its root.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="Afterparty-Setup-${version}.exe" product-name="Afterparty" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

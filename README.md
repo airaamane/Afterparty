@@ -22,6 +22,8 @@ caches behind. Afterparty finds them and shows what is really filling your disk.
 
 ### [⬇ Download for Windows](https://github.com/airaamane/Afterparty/releases/latest)
 
+[Code signing policy](#code-signing-policy)
+
 </div>
 
 https://github.com/user-attachments/assets/a1b0c329-36e8-4f7d-8e90-3012584c7af6
@@ -395,6 +397,25 @@ Other checks:
   `app.asar.unpacked` and reloaded its cache. The installer wizard itself was
   not clicked through.
 - **The "Show in Explorer" action** was not tested.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io),
+certificate by [SignPath Foundation](https://signpath.org).
+
+- Committers and reviewers: [airaamane](https://github.com/airaamane)
+- Approvers: [airaamane](https://github.com/airaamane)
+
+Installers are built from this repository on GitHub-hosted runners by the
+[Build and sign](.github/workflows/release.yml) workflow. SignPath signs
+`Afterparty.exe` and the installer only after an approver approves each
+release. The installer includes an uninstaller (Settings > Apps).
+
+### Privacy policy
+
+This program will not transfer any information to other networked systems
+unless specifically requested by the user or the person installing or
+operating it.
 
 ## License
 

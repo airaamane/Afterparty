@@ -1,0 +1,161 @@
+# Builds the Windows installer on a GitHub-hosted runner.
+#
+# - On pull requests: typecheck, test and build an unsigned installer
+#   (downloadable from the run as "installer-unsigned").
+# - Run manually (Actions > Build and sign > Run workflow) to make a release:
+#   the same build, then SignPath signs Afterparty.exe, the installer is built
+#   around the signed exe, SignPath signs the installer, and a draft GitHub
+#   release is created with it. Each SignPath request waits for an approver.
+#
+# Needs, in Settings > Secrets and variables > Actions:
+#   secret   SIGNPATH_API_TOKEN        (SignPath user with submitter rights)
+#   variable SIGNPATH_ORGANIZATION_ID
+#   variable SIGNPATH_PROJECT_SLUG      (optional, default "afterparty")
+#   variable SIGNPATH_SIGNING_POLICY    (optional, default "release-signing")
+# The artifact configurations in .signpath/ must exist in the SignPath
+# project with the slugs "app" and "installer".
+
+name: Build and sign
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write # create the draft release
+      actions: read # SignPath reads this run's artifacts
+    env:
+      SIGN: ${{ github.event_name == 'workflow_dispatch' }}
+      SIGNPATH_PROJECT: ${{ vars.SIGNPATH_PROJECT_SLUG || 'afterparty' }}
+      SIGNPATH_POLICY: ${{ vars.SIGNPATH_SIGNING_POLICY || 'release-signing' }}
+    steps:
+      - name: Check SignPath settings
+        if: env.SIGN == 'true'
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          ORG: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$ORG" ]; then
+            echo "::error::Set the SIGNPATH_API_TOKEN secret and the SIGNPATH_ORGANIZATION_ID variable first."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Read version
+        id: version
+        shell: bash
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Build the app folder
+        run: npx electron-vite build && npx electron-builder --win --dir --publish never
+
+      # Stage 1: sign Afterparty.exe before it is packed into the installer.
+      - name: Upload unsigned app exe
+        if: env.SIGN == 'true'
+        id: upload-app
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-unsigned
+          path: dist/win-unpacked/Afterparty.exe
+          if-no-files-found: error
+
+      - name: Sign app exe (waits for approval in SignPath)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJECT }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY }}
+          artifact-configuration-slug: app
+          github-artifact-id: ${{ steps.upload-app.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.version.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-app
+
+      - name: Put the signed exe back
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: Copy-Item signed-app/Afterparty.exe dist/win-unpacked/Afterparty.exe -Force
+
+      - name: Build the installer
+        run: npx electron-builder --win nsis --prepackaged dist/win-unpacked --publish never
+
+      # Stage 2: sign the installer. On pull requests this upload is the test build.
+      - name: Upload unsigned installer
+        id: upload-installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-unsigned
+          path: dist/Afterparty-Setup-${{ steps.version.outputs.version }}.exe
+          if-no-files-found: error
+
+      - name: Sign installer (waits for approval in SignPath)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJECT }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.upload-installer.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.version.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-installer
+
+      - name: Check both signatures
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          $files = 'dist/win-unpacked/Afterparty.exe', "signed-installer/Afterparty-Setup-${{ steps.version.outputs.version }}.exe"
+          foreach ($f in $files) {
+            $s = Get-AuthenticodeSignature $f
+            "{0}: {1} ({2})" -f $f, $s.Status, $s.SignerCertificate.Subject
+            if ($s.Status -ne 'Valid') { throw "$f is not validly signed" }
+          }
+
+      - name: Create draft release
+        if: env.SIGN == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          file="signed-installer/Afterparty-Setup-$VERSION.exe"
+          sha=$(sha256sum "$file" | cut -d' ' -f1)
+          cat > notes.md <<EOF
+          ## What's new
+
+          (Write the changes here before publishing.)
+
+          ## Install
+
+          Download \`Afterparty-Setup-$VERSION.exe\` below and run it. Windows 10/11, 64-bit.
+
+          SHA-256 of the installer: \`$sha\`
+
+          Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). See the [code signing policy](https://github.com/${{ github.repository }}#code-signing-policy).
+          EOF
+          gh release create "v$VERSION" "$file" --draft --target "$GITHUB_SHA" --title "Afterparty $VERSION" --notes-file notes.md
