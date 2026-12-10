@@ -12,7 +12,7 @@ asarUnpack:
   - node_modules/koffi/**
   - node_modules/@koromix/**
 win:
-  # Generated from build/icon.jpg (transparent corners, 16-256 px).
+  # Generated from build/icon-source.png (clipped to the rounded tile, 16-256 px).
   icon: build/icon.ico
   target:
     - target: nsis
