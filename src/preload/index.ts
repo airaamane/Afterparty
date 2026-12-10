@@ -24,6 +24,8 @@ const api: AfterpartyApi = {
   getApps: () => ipcRenderer.invoke(IPC.getApps),
   measureApps: () => ipcRenderer.invoke(IPC.measureApps),
   getSystemInfo: () => ipcRenderer.invoke(IPC.getSystemInfo),
+  copyText: (text) => ipcRenderer.invoke(IPC.copyText, text),
+  saveImage: (png, name) => ipcRenderer.invoke(IPC.saveImage, png, name),
   onScanEvent: (cb) => subscribe<ScanEvent>(IPC.scanEvent, cb),
   onAppsEvent: (cb) => subscribe<AppsState>(IPC.appsEvent, cb)
 }
