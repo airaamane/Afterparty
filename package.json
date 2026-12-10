@@ -1,6 +1,6 @@
 {
   "name": "afterparty",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "See exactly what is taking up storage on this machine",
   "main": "./out/main/index.js",
   "author": "Afterparty",
