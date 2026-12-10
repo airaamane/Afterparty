@@ -1,4 +1,4 @@
-# DiskLens review, round 1
+# Afterparty review, round 1
 
 Scope of this review: every file under `src/`, `tests/`, `scripts/`, the build
 config and the README were read. The test suite was also run on Linux

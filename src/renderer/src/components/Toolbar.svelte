@@ -9,11 +9,11 @@
   const target = $derived(picked ?? scan.result?.root ?? scan.home)
 
   $effect(() => {
-    void window.disklens.listDrives().then((d) => (drives = d))
+    void window.afterparty.listDrives().then((d) => (drives = d))
   })
 
   async function chooseFolder(): Promise<void> {
-    const p = await window.disklens.pickFolder()
+    const p = await window.afterparty.pickFolder()
     if (p) picked = p
   }
 
@@ -25,7 +25,7 @@
 </script>
 
 <header class="toolbar">
-  <div class="brand">DiskLens</div>
+  <div class="brand">Afterparty</div>
   <div class="target">
     <button class="btn" type="button" onclick={() => (picked = scan.home)} disabled={scan.running}>Home</button>
     <select class="btn" aria-label="Scan a drive" onchange={onDrive} disabled={scan.running}>

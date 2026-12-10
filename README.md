@@ -1,4 +1,4 @@
-# DiskLens
+# Afterparty
 
 https://github.com/user-attachments/assets/2f351e6e-9ae8-4e4d-b0b0-28c0278fd046
 
@@ -34,12 +34,12 @@ install script: its prebuilt binary comes from an optional dependency.
 | `npm run dev` | Start the app with Vite HMR for the renderer |
 | `npm run build` | Build main, preload and renderer into `out/` |
 | `npm start` | Run the built app (`electron-vite preview`) |
-| `npm run dist` | Build and package an installer with electron-builder. On Windows: `dist/DiskLens-Setup-<version>.exe` (NSIS, per user, choice of folder) |
+| `npm run dist` | Build and package an installer with electron-builder. On Windows: `dist/Afterparty-Setup-<version>.exe` (NSIS, per user, choice of folder) |
 | `npm run dist:dir` | Package an unpacked app into `dist/win-unpacked/` without an installer |
 | `npm test` | Scanner unit tests (vitest) against a generated fixture tree |
 | `npm run typecheck` | `tsc` for main/preload/shared/tests plus `svelte-check --fail-on-warnings` |
 | `npm run scan-cli -- <folder> [--json out.json]` | Run the scanner without the UI (needs `npm run build` first) |
-| `npm run verify:accuracy -- -Path <folder>` | Windows: compare DiskLens with what the OS reports for a folder (see [Accuracy](#accuracy)) |
+| `npm run verify:accuracy -- -Path <folder>` | Windows: compare Afterparty with what the OS reports for a folder (see [Accuracy](#accuracy)) |
 
 The installer is not code signed, so Windows SmartScreen will warn on first run.
 
@@ -86,7 +86,7 @@ The installer is not code signed, so Windows SmartScreen will warn on first run.
 
 ## How sizes are measured
 
-DiskLens reports **size on disk** (allocated bytes), which is what fills a
+Afterparty reports **size on disk** (allocated bytes), which is what fills a
 drive, rather than the logical file length.
 
 On Windows the scanner talks to `kernel32` directly through koffi rather than
@@ -163,7 +163,7 @@ renderer (Svelte)  ──invoke──▶  main process  ──postMessage──�
     produces a 17 MB result.
   - **Cancel** stops the readers and terminates the worker.
 - **Preload** (`src/preload/index.ts`) exposes a small typed API
-  (`DiskLensApi` in `src/shared/ipc.ts`) with `contextIsolation` on,
+  (`AfterpartyApi` in `src/shared/ipc.ts`) with `contextIsolation` on,
   `nodeIntegration` off and the renderer sandboxed.
 - **Shared** (`src/shared/`) holds types, formatting, path helpers and the
   pure tree operations used after a trash or subtree rescan (`removePath`,
@@ -196,7 +196,7 @@ renderer (Svelte)  ──invoke──▶  main process  ──postMessage──�
   what Explorer shows; decimal on macOS, matching Finder.
 - **Up to 10,000 unreadable items are listed.** The count is always exact.
 - **Cache:** one result (the last full scan, kept up to date by subtree
-  rescans and trashing) at `%APPDATA%\disklens\scan-cache\last-scan.json`.
+  rescans and trashing) at `%APPDATA%\afterparty\scan-cache\last-scan.json`.
   The apps list is cached in `apps.json` next to it.
 - **"Reclaimable"** counts node_modules, virtualenvs, build output and
   package caches, each at what deleting it frees: its size on disk minus the
@@ -220,7 +220,7 @@ renderer (Svelte)  ──invoke──▶  main process  ──postMessage──�
     standard per-OS locations.
   - WSL `ext4.vhdx` and Docker `docker_data.vhdx`, `Docker.raw` and
     `.qcow2` images.
-- **Recycle Bin guard (Windows):** DiskLens refuses, and explains why, when
+- **Recycle Bin guard (Windows):** Afterparty refuses, and explains why, when
   the item is:
   - on a drive that is not a fixed disk;
   - affected by the `NoRecycleFiles` policy or the bin's "don't move files to
@@ -235,7 +235,7 @@ renderer (Svelte)  ──invoke──▶  main process  ──postMessage──�
 
 ## Accuracy
 
-`npm run verify:accuracy -- -Path <folder>` scans a folder with DiskLens.
+`npm run verify:accuracy -- -Path <folder>` scans a folder with Afterparty.
 It then walks the same folder in PowerShell, without following links, and
 sums two things:
 - each file's length;
@@ -247,7 +247,7 @@ difference is over 1%.
 
 Result on `C:\Users\airaa\Desktop` (23,669 files, 7.3 GB):
 
-| | DiskLens | Windows | Difference |
+| | Afterparty | Windows | Difference |
 | --- | --- | --- | --- |
 | Files | 23,669 | 23,669 | 0 |
 | Logical bytes | 7,321,443,485 | 7,321,443,485 | 0 |
@@ -255,7 +255,7 @@ Result on `C:\Users\airaa\Desktop` (23,669 files, 7.3 GB):
 
 The 36 KB gap is 9 downloaded files whose `Zone.Identifier` alternate data
 stream is big enough to get its own 4 KB cluster. Explorer counts alternate
-streams and DiskLens counts only the main stream.
+streams and Afterparty counts only the main stream.
 
 Other checks:
 - **Cloud placeholders:** 85 cloud-only OneDrive files totalling
@@ -319,7 +319,7 @@ Other checks:
   hardlinked files, which folder holds those files is no longer certain, and
   the status bar says "approximate until next full scan" until a full scan.
 - **Folders that only an administrator can read** are skipped and listed
-  under "Could not read". DiskLens does not ask for elevation.
+  under "Could not read". Afterparty does not ask for elevation.
 - **Apps:** Microsoft Store (MSIX) apps are not listed. Apps are read from
   the three Uninstall registry keys (HKLM 64-bit, HKLM 32-bit, HKCU).
   - **No usable install location:** the folder is inferred from the

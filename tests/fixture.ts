@@ -31,7 +31,7 @@ function winUser(): string {
 }
 
 export function makeFixture(): Fixture {
-  const base = mkdtempSync(join(tmpdir(), 'disklens-fixture-'))
+  const base = mkdtempSync(join(tmpdir(), 'afterparty-fixture-'))
   const root = join(base, 'root')
   const outside = join(base, 'outside')
   mkdirSync(root)

@@ -1,5 +1,5 @@
 // The typed contract between the renderer and the main process. The preload
-// script implements DiskLensApi with ipcRenderer; main registers a handler for
+// script implements AfterpartyApi with ipcRenderer; main registers a handler for
 // every channel. Keeping both sides on these names and types means a renamed
 // channel or changed payload is a compile error, not a silent no-op.
 
@@ -22,7 +22,7 @@ export const IPC = {
   appsEvent: 'apps:event'
 } as const
 
-export interface DiskLensApi {
+export interface AfterpartyApi {
   getState(): Promise<AppState>
   listDrives(): Promise<DriveInfo[]>
   pickFolder(): Promise<string | null>

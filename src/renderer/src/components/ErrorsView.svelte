@@ -32,7 +32,7 @@
   <p class="summary">
     <strong>{formatCount(count)}</strong> items could not be read and were skipped. Their size is not included in any total.
     {#if count > errors.length}<span class="muted">Showing the first {formatCount(errors.length)}.</span>{/if}
-    {#if scan.platform === 'win32'}<span class="muted">Running DiskLens as administrator can read most protected folders.</span>{/if}
+    {#if scan.platform === 'win32'}<span class="muted">Running Afterparty as administrator can read most protected folders.</span>{/if}
   </p>
   <div class="table">
     <DataTable

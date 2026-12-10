@@ -93,7 +93,7 @@
         {:else}
           <div class="welcome">
             <h1>What is using your disk?</h1>
-            <p class="muted">DiskLens measures size on disk, counts hardlinks once, never follows links and never downloads cloud files.</p>
+            <p class="muted">Afterparty measures size on disk, counts hardlinks once, never follows links and never downloads cloud files.</p>
             <button class="btn primary" type="button" onclick={() => scan.start(scan.home)}>Scan my home folder</button>
             <p class="faint">{scan.home}</p>
           </div>
