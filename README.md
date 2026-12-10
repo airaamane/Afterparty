@@ -24,7 +24,7 @@ caches behind. Afterparty finds them and shows what is really filling your disk.
 
 </div>
 
-https://github.com/user-attachments/assets/2f351e6e-9ae8-4e4d-b0b0-28c0278fd046
+https://github.com/user-attachments/assets/a1b0c329-36e8-4f7d-8e90-3012584c7af6
 
 - **Treemap of your disk.** Every folder as a box sized by what it really uses on disk. Double-click to dive in.
 - **Developer junk.** `node_modules`, `.venv`, `dist`/`.next`/`target`, package caches, and Docker and WSL disks, grouped by project, with what deleting each frees.
