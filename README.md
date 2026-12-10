@@ -9,18 +9,18 @@
 Every project you spin up leaves `node_modules`, virtualenvs, build output and
 caches behind. Afterparty finds them and shows what is really filling your disk.
 
-[![Latest release](https://img.shields.io/github/v/release/airaamane/DiskLens?label=release&color=7c3aed)](https://github.com/airaamane/DiskLens/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/airaamane/DiskLens/total?color=7c3aed)](https://github.com/airaamane/DiskLens/releases)
+[![Latest release](https://img.shields.io/github/v/release/airaamane/Afterparty?label=release&color=7c3aed)](https://github.com/airaamane/Afterparty/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/airaamane/Afterparty/total?color=7c3aed)](https://github.com/airaamane/Afterparty/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](LICENSE)
-[![Platform: Windows 10 | 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6?logo=windows&logoColor=white)](https://github.com/airaamane/DiskLens/releases/latest)
+[![Platform: Windows 10 | 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6?logo=windows&logoColor=white)](https://github.com/airaamane/Afterparty/releases/latest)
 [![Price: free](https://img.shields.io/badge/price-free-22c55e)](#license)
 <br>
 [![Electron](https://img.shields.io/badge/Electron-47848F?logo=electron&logoColor=white)](https://www.electronjs.org)
 [![Svelte 5](https://img.shields.io/badge/Svelte%205-FF3E00?logo=svelte&logoColor=white)](https://svelte.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![GitHub stars](https://img.shields.io/github/stars/airaamane/DiskLens?style=flat&color=eab308)](https://github.com/airaamane/DiskLens/stargazers)
+[![GitHub stars](https://img.shields.io/github/stars/airaamane/Afterparty?style=flat&color=eab308)](https://github.com/airaamane/Afterparty/stargazers)
 
-### [⬇ Download for Windows](https://github.com/airaamane/DiskLens/releases/latest)
+### [⬇ Download for Windows](https://github.com/airaamane/Afterparty/releases/latest)
 
 </div>
 

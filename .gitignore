@@ -2,3 +2,7 @@ node_modules/
 out/
 dist/
 *.tsbuildinfo
+
+# Working notes: design specs, plans and review logs stay local.
+docs/superpowers/
+REVIEW.md

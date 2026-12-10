@@ -68,10 +68,10 @@ describe('specLines', () => {
 describe('specsText', () => {
   it('adds the junk brag and the footer', () => {
     const text = specsText([{ label: 'CPU', value: 'X' }], '60.4 GB')
-    expect(text).toBe('CPU: X\n\nReclaimable dev junk: 60.4 GB 🧹\n\n— Afterparty · github.com/airaamane/DiskLens')
+    expect(text).toBe('CPU: X\n\nReclaimable dev junk: 60.4 GB 🧹\n\n— Afterparty · github.com/airaamane/Afterparty')
   })
 
   it('has no junk line without a scan', () => {
-    expect(specsText([{ label: 'CPU', value: 'X' }], null)).toBe('CPU: X\n\n— Afterparty · github.com/airaamane/DiskLens')
+    expect(specsText([{ label: 'CPU', value: 'X' }], null)).toBe('CPU: X\n\n— Afterparty · github.com/airaamane/Afterparty')
   })
 })

@@ -11,7 +11,7 @@ export interface SpecLine {
   value: string
 }
 
-export const SHARE_FOOTER = 'Afterparty · github.com/airaamane/DiskLens'
+export const SHARE_FOOTER = 'Afterparty · github.com/airaamane/Afterparty'
 
 /** Model strings board makers leave in when a PC is self-built. */
 const PLACEHOLDER = /system product name|to be filled|default string|not applicable|^system$|^none$|o\.e\.m/i
