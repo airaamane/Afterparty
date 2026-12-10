@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { homedir } from 'node:os'
+import { writeFile } from 'node:fs/promises'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, screen, shell } from 'electron'
 import { IPC, TRASH_DURING_SCAN_MESSAGE } from '@shared/ipc'
 import type { AppState, AppsState, ScanEvent, SystemInfo, TrashOutcome, TrashRequest } from '@shared/types'
@@ -116,7 +117,24 @@ function registerIpc(): void {
     }))
     return { ...hw, displays }
   })
+  ipcMain.handle(IPC.copyText, (_e, text: unknown) => {
+    if (typeof text !== 'string' || text.length > 100_000) throw new Error('Invalid text')
+    clipboard.writeText(text)
+  })
+  ipcMain.handle(IPC.saveImage, async (_e, png: unknown, name: unknown): Promise<string | null> => {
+    const isPng = png instanceof Uint8Array && png.length > 8 && png.length < 50 * 1024 * 1024 && PNG_MAGIC.every((b, i) => png[i] === b)
+    if (!isPng) throw new Error('Invalid image')
+    // Only a plain file name is taken from the renderer; the folder is always the user's choice.
+    const file = typeof name === 'string' && /^[\w .-]{1,80}\.png$/.test(name) ? name : 'image.png'
+    const opts = { title: 'Save image', defaultPath: join(app.getPath('pictures'), file), filters: [{ name: 'PNG image', extensions: ['png'] }] }
+    const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+    if (r.canceled || !r.filePath) return null
+    await writeFile(r.filePath, png)
+    return r.filePath
+  })
 }
+
+const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 
 app.whenReady().then(async () => {
   scans = new ScanManager(cacheDir(), (e: ScanEvent) => send(IPC.scanEvent, e))

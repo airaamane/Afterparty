@@ -68,7 +68,11 @@ The installer is not code signed, so Windows SmartScreen will warn on first run.
 - **This PC.** The basic configuration Windows reports: Windows version,
   computer and motherboard, BIOS, CPU, each memory module, GPUs (with their
   real memory size), displays and disks. It is read once per session, the
-  first time the tab opens, and needs no admin rights.
+  first time the tab opens, and needs no admin rights. **Copy specs** puts a
+  short summary on the clipboard and **Save as image** saves it as a PNG
+  card, both with the reclaimable dev junk from the last scan. The summary
+  leaves out BIOS, drivers and part numbers; nothing in it names the PC or
+  the user.
 - **Could not read.** Every folder or file that was skipped (access denied,
   in use and so on) with the total count.
 - **Actions** (bottom bar, for the selection): Show in Explorer/Finder, Copy

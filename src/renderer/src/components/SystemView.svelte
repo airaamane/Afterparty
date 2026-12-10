@@ -10,10 +10,50 @@
 </script>
 
 <script lang="ts">
+  import { freeable } from '@shared/share'
   import { bytes } from '../lib/fmt'
+  import { scan } from '../lib/scan.svelte'
+  import { toast } from '../lib/toast.svelte'
+  import { specLines, specsText } from '@shared/specs'
+  import { renderSpecCard } from '../lib/spec-card'
 
   let info = $state<SystemInfo | null>(cached)
   let error = $state<string | null>(null)
+  let saving = $state(false)
+
+  /**
+   * Reclaimable dev junk from the last scan, counted like the Developer junk
+   * tab: package-manager folders and Docker/WSL disks are not reclaimable.
+   */
+  const junk = $derived.by(() => {
+    let total = 0
+    for (const j of scan.result?.junk ?? []) if (!j.managed && j.kind !== 'image') total += freeable(j)
+    return total > 0 ? bytes(total) : null
+  })
+
+  async function copySpecs(): Promise<void> {
+    if (!info) return
+    try {
+      await window.afterparty.copyText(specsText(specLines(info, bytes), junk))
+      toast.show('Specs copied')
+    } catch (e) {
+      toast.show(`Could not copy: ${(e as Error).message}`, 'error')
+    }
+  }
+
+  async function saveImage(): Promise<void> {
+    if (!info || saving) return
+    saving = true
+    try {
+      const blob = await renderSpecCard(specLines(info, bytes), junk)
+      const path = await window.afterparty.saveImage(new Uint8Array(await blob.arrayBuffer()), 'my-setup-afterparty.png')
+      if (path) toast.show('Image saved')
+    } catch (e) {
+      toast.show(`Could not save the image: ${(e as Error).message}`, 'error')
+    } finally {
+      saving = false
+    }
+  }
 
   $effect(() => {
     let live = true
@@ -126,6 +166,11 @@
   {:else if !info}
     <p class="muted">Reading your PC's configuration…</p>
   {:else}
+    <div class="share">
+      <span class="muted">Share your setup{junk ? ` and your ${junk} of dev junk` : ''}</span>
+      <button class="btn" onclick={copySpecs}>Copy specs</button>
+      <button class="btn" onclick={saveImage} disabled={saving}>{saving ? 'Saving…' : 'Save as image'}</button>
+    </div>
     {#if info.note}<p class="muted note">{info.note}</p>{/if}
     <div class="cards">
       {#each cards as card, i (i)}
@@ -157,6 +202,16 @@
   }
   .note {
     margin: 0 0 8px;
+  }
+  .share {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin: 0 0 10px;
+  }
+  .share .muted {
+    margin-right: 4px;
   }
   .cards {
     display: grid;

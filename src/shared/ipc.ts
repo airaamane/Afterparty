@@ -18,6 +18,8 @@ export const IPC = {
   getApps: 'apps:get',
   measureApps: 'apps:measure',
   getSystemInfo: 'system:get',
+  copyText: 'share:copy-text',
+  saveImage: 'share:save-image',
   scanEvent: 'scan:event',
   appsEvent: 'apps:event'
 } as const
@@ -38,6 +40,10 @@ export interface AfterpartyApi {
   measureApps(): Promise<void>
   /** The PC's configuration, read on the first call and kept for the session. */
   getSystemInfo(): Promise<SystemInfo>
+  /** Puts text on the clipboard ("Copy specs"). */
+  copyText(text: string): Promise<void>
+  /** Asks where to save a PNG, then writes it. Resolves to the file path, or null when cancelled. */
+  saveImage(png: Uint8Array, name: string): Promise<string | null>
   onScanEvent(cb: (e: ScanEvent) => void): () => void
   onAppsEvent(cb: (s: AppsState) => void): () => void
 }
