@@ -17,7 +17,7 @@
 
   $effect(() => {
     let live = true
-    window.disklens
+    window.afterparty
       .getSystemInfo()
       .then((s) => {
         cached = s

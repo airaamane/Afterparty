@@ -14,7 +14,7 @@ describe.runIf(process.platform === 'win32')('cloud-only placeholders (Windows C
   let root = ''
 
   beforeAll(() => {
-    base = mkdtempSync(join(tmpdir(), 'disklens-cloud-'))
+    base = mkdtempSync(join(tmpdir(), 'afterparty-cloud-'))
     root = join(base, 'sync')
     mkdirSync(root)
     registerSyncRoot(root)

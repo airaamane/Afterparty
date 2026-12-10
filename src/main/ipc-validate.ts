@@ -32,7 +32,7 @@ export function validateReveal(v: unknown, result: ScanResult | null, appLocatio
   const p = cleanPath(v, platform)
   const sep = platform === 'win32' ? '\\' : '/'
   const inScan = !!result && isSameOrUnder(p, result.root, result.sep, result.platform)
-  if (!inScan && !appLocations.some((a) => isSameOrUnder(p, a, sep, platform))) throw new Error('Not a path DiskLens has shown')
+  if (!inScan && !appLocations.some((a) => isSameOrUnder(p, a, sep, platform))) throw new Error('Not a path Afterparty has shown')
   return p
 }
 

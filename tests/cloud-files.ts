@@ -78,12 +78,12 @@ const hex = (n: number) => '0x' + (n >>> 0).toString(16)
 export function registerSyncRoot(dir: string): void {
   const a = bind()
   const g = randomBytes(16)
-  const identity = Buffer.from('disklens-test')
+  const identity = Buffer.from('afterparty-test')
   const hr = a.CfRegisterSyncRoot(
     dir,
     {
       StructSize: koffi.sizeof(a.CREG),
-      ProviderName: 'DiskLensTest',
+      ProviderName: 'AfterpartyTest',
       ProviderVersion: '1.0',
       SyncRootIdentity: identity,
       SyncRootIdentityLength: identity.length,

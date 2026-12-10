@@ -1,5 +1,5 @@
 // Move-to-trash, behind a native confirm dialog. There is no permanent delete
-// anywhere in DiskLens.
+// anywhere in Afterparty.
 //
 // Windows caveat: shell.trashItem uses IFileOperation with "no UI" flags.
 // When an item cannot be recycled (drive without a Recycle Bin, Recycle Bin
@@ -92,7 +92,7 @@ export async function trashWithConfirm(
   if (platform === 'win32') {
     const blocker = await windowsRecycleBlocker(path, size)
     if (blocker) {
-      const opts = { type: 'warning' as const, title: 'Cannot move to Recycle Bin', message: 'DiskLens will not move this item.', detail: blocker, buttons: ['OK'] }
+      const opts = { type: 'warning' as const, title: 'Cannot move to Recycle Bin', message: 'Afterparty will not move this item.', detail: blocker, buttons: ['OK'] }
       if (win) await dialog.showMessageBox(win, opts)
       else await dialog.showMessageBox(opts)
       return { ok: false, cancelled: false, message: blocker }

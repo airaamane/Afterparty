@@ -6,11 +6,11 @@ import { scan, type Selection } from './scan.svelte'
 import { toast } from './toast.svelte'
 
 export function reveal(path: string): void {
-  void window.disklens.reveal(path)
+  void window.afterparty.reveal(path)
 }
 
 export async function copyPath(path: string): Promise<void> {
-  await window.disklens.copyPath(path)
+  await window.afterparty.copyPath(path)
   toast.show('Path copied')
 }
 
@@ -20,7 +20,7 @@ export async function moveToTrash(item: Pick<Selection, 'path' | 'kind'>): Promi
     toast.show(TRASH_DURING_SCAN_MESSAGE, 'error')
     return
   }
-  const out = await window.disklens.trash({ path: item.path, kind: item.kind })
+  const out = await window.afterparty.trash({ path: item.path, kind: item.kind })
   if (out.ok) toast.show(`Moved to ${scan.platform === 'win32' ? 'Recycle Bin' : 'Trash'}`)
   else if (!out.cancelled) toast.show(out.message, 'error')
 }

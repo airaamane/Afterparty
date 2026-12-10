@@ -1,8 +1,8 @@
 // The only bridge between the sandboxed renderer and Electron. It exposes a
-// small, typed API (no raw ipcRenderer) on window.disklens.
+// small, typed API (no raw ipcRenderer) on window.afterparty.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { IPC, type DiskLensApi } from '@shared/ipc'
+import { IPC, type AfterpartyApi } from '@shared/ipc'
 import type { AppsState, ScanEvent } from '@shared/types'
 
 function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
@@ -11,7 +11,7 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
   return () => ipcRenderer.removeListener(channel, listener)
 }
 
-const api: DiskLensApi = {
+const api: AfterpartyApi = {
   getState: () => ipcRenderer.invoke(IPC.getState),
   listDrives: () => ipcRenderer.invoke(IPC.listDrives),
   pickFolder: () => ipcRenderer.invoke(IPC.pickFolder),
@@ -28,4 +28,4 @@ const api: DiskLensApi = {
   onAppsEvent: (cb) => subscribe<AppsState>(IPC.appsEvent, cb)
 }
 
-contextBridge.exposeInMainWorld('disklens', api)
+contextBridge.exposeInMainWorld('afterparty', api)

@@ -32,7 +32,7 @@ function createWindow(): void {
     minWidth: min.width,
     minHeight: min.height,
     show: false,
-    title: 'DiskLens',
+    title: 'Afterparty',
     autoHideMenuBar: true,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#16181d' : '#f6f7f9',
     webPreferences: {

@@ -2,7 +2,7 @@
 
 ## Intent
 
-People who install DiskLens can see their PC's basic configuration: what
+People who install Afterparty can see their PC's basic configuration: what
 Windows reports, on one read-only page. Not a monitoring tool and not a
 CPU-Z clone.
 

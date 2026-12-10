@@ -1,6 +1,6 @@
-appId: app.disklens
-productName: DiskLens
-copyright: DiskLens
+appId: app.afterparty
+productName: Afterparty
+copyright: Afterparty
 directories:
   output: dist
   buildResources: build

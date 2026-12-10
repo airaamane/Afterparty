@@ -58,7 +58,7 @@ const fileAlloc = MiB
 
 /** Builds the layout described at the top of this file in a new temp folder. */
 function makeLayout(): string {
-  const base = mkdtempSync(join(tmpdir(), 'disklens-links-'))
+  const base = mkdtempSync(join(tmpdir(), 'afterparty-links-'))
   const store = join(base, 'store')
   mkdirSync(store)
   for (const p of ['projA', 'projB']) {

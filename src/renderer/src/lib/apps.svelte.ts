@@ -12,12 +12,12 @@ class AppsStore {
   async load(): Promise<void> {
     if (!this.subscribed) {
       this.subscribed = true
-      window.disklens.onAppsEvent((s) => (this.state = s))
+      window.afterparty.onAppsEvent((s) => (this.state = s))
     }
     if (this.state || this.loading) return
     this.loading = true
     try {
-      this.state = await window.disklens.getApps()
+      this.state = await window.afterparty.getApps()
     } catch (e) {
       this.error = (e as Error).message
     } finally {
@@ -26,7 +26,7 @@ class AppsStore {
   }
 
   measure(): void {
-    void window.disklens.measureApps()
+    void window.afterparty.measureApps()
   }
 }
 

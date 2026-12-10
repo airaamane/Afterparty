@@ -69,8 +69,8 @@ class ScanStore {
 
   /** Subscribes to main-process events. Returns the unsubscribe function. */
   async init(): Promise<() => void> {
-    const off = window.disklens.onScanEvent((e) => this.handle(e))
-    const s: AppState = await window.disklens.getState()
+    const off = window.afterparty.onScanEvent((e) => this.handle(e))
+    const s: AppState = await window.afterparty.getState()
     this.platform = s.platform
     this.home = s.home
     this.result = s.result
@@ -138,15 +138,15 @@ class ScanStore {
   }
 
   start(path: string): void {
-    void window.disklens.startScan(path)
+    void window.afterparty.startScan(path)
   }
 
   cancel(): void {
-    void window.disklens.cancelScan()
+    void window.afterparty.cancelScan()
   }
 
   rescan(path: string): void {
-    void window.disklens.rescan(path)
+    void window.afterparty.rescan(path)
   }
 
   navigate(id: number): void {
